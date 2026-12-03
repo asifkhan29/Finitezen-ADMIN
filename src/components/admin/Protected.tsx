@@ -65,8 +65,8 @@ export function Protected({ children }: { children: React.ReactNode }) {
       try {
         const response = await apiClient("/api/auth/check-token", {
           method: "POST",
-          headers: { "Content-Type": "text/plain" },
-          body: token,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
         });
 
         const statusText = await response.text();
