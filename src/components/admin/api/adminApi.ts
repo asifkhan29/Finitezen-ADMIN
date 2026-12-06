@@ -188,6 +188,8 @@ export interface UsageStatus {
   planKey?: string;
   maxGrants?: number;
   activeGrants?: number;
+  /** CVs saved from mail and uploads together: one allowance (mailIngest/bulkIngest repeat it). */
+  resumeSaves?: Metric;
   mailIngest?: Metric;
   bulkIngest?: Metric;
   outreach?: Metric;

@@ -17,7 +17,7 @@ const COUNTRIES: { code: string; label: string; currency: string }[] = [
   { code: "SA", label: "Saudi Arabia", currency: "sar" },
 ];
 const SUGGESTED: Record<string, Record<string, string>> = {
-  FREELANCER: { US: "29", IN: "1449", SA: "89" },
+  FREELANCER: { US: "39", IN: "1999", SA: "119" },
   PRO: { US: "79", IN: "3699", SA: "219" },
   ELITE: { US: "149", IN: "7499", SA: "449" },
   TEAM: { US: "399", IN: "18999", SA: "1099" },
@@ -188,7 +188,7 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
       if (r.price.trim() === "" && r.stripePriceId.trim() === "") continue; // no price for this country
       const rc = Math.round(Number(r.price) * 100);
       if (r.price.trim() === "" || !isFinite(rc) || rc <= 0) {
-        setErr(`The price for ${c.label} should be a number above zero, like ${SUGGESTED[plan.planKey]?.[c.code] || "1449"}.`);
+        setErr(`The price for ${c.label} should be a number above zero, like ${SUGGESTED[plan.planKey]?.[c.code] || "1999"}.`);
         return;
       }
       countryPrices[c.code] = { amountCents: rc, currency: r.currency.trim().toLowerCase(), stripePriceId: r.stripePriceId.trim() || null };

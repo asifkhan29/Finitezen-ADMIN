@@ -471,8 +471,7 @@ function Usage({ o }: { o: AccountOverview }) {
   const rows: [string, Metric | undefined][] = [
     ["Searches", u.search],
     ["Outreach emails", u.outreach],
-    ["Resumes from email", u.mailIngest],
-    ["Resumes uploaded", u.bulkIngest],
+    ["Resumes saved (mail + upload)", u.resumeSaves ?? u.bulkIngest],
     ["Interviews", u.interviewSchedule],
   ];
   const resets = (m?: Metric) => {
