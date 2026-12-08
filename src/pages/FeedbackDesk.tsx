@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pill } from "@/components/admin/primitives";
 import { Loader2, Mail } from "lucide-react";
-import { ErrorBox, Select } from "@/components/admin/kit";
+import { ErrorBox, PlanPill, Select } from "@/components/admin/kit";
 import { adminFeedbackApi, AdminFeedbackDto, FeedbackKind } from "@/components/admin/api/adminFeedbackService";
 
 /**
@@ -113,9 +113,7 @@ function Desk({ kind }: { kind: FeedbackKind }) {
         {shown.map((f) => (
           <div key={f.id} className="rounded-xl border bg-card p-5 shadow-[var(--shadow-card)] flex flex-col">
             <div className="flex items-center justify-between mb-3">
-              <Pill tone={f.role?.includes("ELITE") ? "info" : f.role?.includes("PRO") ? "ok" : "muted"}>
-                {f.role || "NORMAL HR"}
-              </Pill>
+              <PlanPill planKey={f.role || "FREE"} />
               <Pill tone={f.status === "Resolved" ? "ok" : "warn"}>{f.status === "Resolved" ? "Resolved" : "Waiting"}</Pill>
             </div>
 

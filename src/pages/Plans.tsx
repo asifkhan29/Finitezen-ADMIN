@@ -7,23 +7,35 @@ import { Btn, Confirm, Dialog, ErrorBox, inputCls, Loading, money, num, PageTitl
 /**
  * Country prices: people in these countries see and pay their own price; everyone
  * else, and anyone already paying in another currency, pays the main price.
- * The suggestions are from docs/plan-costs.md ("Prices by country"), set by
- * purchasing power: India the cheapest, Saudi Arabia about 1.5x India and the US
- * (the main price) about 2x, in dollars. They are only hints: nothing changes
- * until a price is saved here with its Stripe price.
+ * The suggestions are from docs/plan-costs.md ("Prices by country", December
+ * 2026): India the cheapest, then Saudi Arabia, then the US (the main price),
+ * each high enough that a customer using half of every limit doesn't cost more
+ * than they pay. Freelancer Pro in India stays at ₹1,999 and comes with about a
+ * fifth less of each limit (PlanLimits on the server). They are only hints:
+ * nothing changes until a price is saved here with its Stripe price.
  */
 const COUNTRIES: { code: string; label: string; currency: string }[] = [
   { code: "IN", label: "India", currency: "inr" },
   { code: "SA", label: "Saudi Arabia", currency: "sar" },
 ];
 const SUGGESTED: Record<string, Record<string, string>> = {
-  FREELANCER: { US: "39", IN: "1999", SA: "119" },
-  PRO: { US: "79", IN: "3699", SA: "219" },
-  ELITE: { US: "149", IN: "7499", SA: "449" },
-  TEAM: { US: "399", IN: "18999", SA: "1099" },
+  FREELANCER_PRO: { US: "39", IN: "1999", SA: "129" },
+  FREELANCER_ELITE: { US: "79", IN: "4999", SA: "249" },
+  AGENCY_PRO: { US: "149", IN: "8999", SA: "449" },
+  AGENCY_ELITE: { US: "399", IN: "18999", SA: "1099" },
+};
+/** What a country's price comes with, when it isn't the plan's own limits. */
+const COUNTRY_NOTE: Record<string, Record<string, string>> = {
+  FREELANCER_PRO: {
+    IN: "Freelancer Pro in India comes with India limits: 1,600 CVs a month; 16 AI searches, 16 emails and 40 ANIE messages a day; 4 AI interviews, 160 agent emails and 8 agent interviews a month.",
+  },
 };
 
-/** The five plans: what they cost, whether they're on sale, and their limits (limits are set in code). */
+/**
+ * The plans: what they cost, whether they're on sale, and their limits (limits are set in code).
+ * Free, Freelancer Pro and Freelancer Elite are sold; Agency Pro, Agency Elite and Company are
+ * coming soon: named, priced and given by an admin, but the server won't put them on sale yet.
+ */
 export function Plans() {
   const { data, error, loading, reload, setData } = useLoad(() => adminApi.plans(), []);
   const [editing, setEditing] = useState<PlanView | null>(null);
@@ -90,10 +102,11 @@ function PlanCard({ p, onEdit, onSale }: { p: PlanView; onEdit: () => void; onSa
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold">{p.name || PLAN_LABEL[p.planKey]}</h2>
             {p.recommended && <Pill tone="info">Recommended</Pill>}
+            {p.comingSoon && <Pill tone="warn">Coming soon</Pill>}
           </div>
           {p.subtitle && <p className="text-xs text-muted-foreground">{p.subtitle}</p>}
         </div>
-        {p.onSale ? <Pill tone="ok">On sale</Pill> : !p.exists ? <Pill tone="muted">Not set up</Pill> : <Pill tone="warn">Not on sale</Pill>}
+        {p.onSale ? <Pill tone="ok">On sale</Pill> : !p.exists ? <Pill tone="muted">Not set up</Pill> : <Pill tone={p.comingSoon ? "muted" : "warn"}>Not on sale</Pill>}
       </div>
 
       <div className="mt-3 text-2xl font-semibold tabular-nums">
@@ -104,8 +117,9 @@ function PlanCard({ p, onEdit, onSale }: { p: PlanView; onEdit: () => void; onSa
       {!free && Object.keys(p.regionalPrices || {}).length > 0 && (
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
           {Object.entries(p.regionalPrices || {}).map(([code, r]) => (
-            <span key={code} className="tabular-nums" title={r.stripePriceId || ""}>
+            <span key={code} className="tabular-nums" title={[r.stripePriceId, r.razorpayPlanId].filter(Boolean).join(" · ")}>
               {COUNTRIES.find((c) => c.code === code)?.label || code} {money(r.amountCents, r.currency)}
+              {r.razorpayPlanId ? " · Razorpay" : ""}
             </span>
           ))}
         </div>
@@ -137,8 +151,13 @@ function PlanCard({ p, onEdit, onSale }: { p: PlanView; onEdit: () => void; onSa
 
       <div className="mt-auto flex flex-wrap gap-2 pt-4">
         <Btn onClick={onEdit}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>
-        {!free && (p.exists || p.active) && <Btn tone={p.active ? "danger" : "primary"} onClick={onSale}>{p.active ? "Take off sale" : "Put on sale"}</Btn>}
+        {!free && (p.exists || p.active) && !(p.comingSoon && !p.active) && (
+          <Btn tone={p.active ? "danger" : "primary"} onClick={onSale}>{p.active ? "Take off sale" : "Put on sale"}</Btn>
+        )}
       </div>
+      {p.comingSoon && !p.active && (
+        <p className="mt-2 text-[11px] text-muted-foreground">Coming soon: you can name and price it, or give it to someone, but it can't go on sale until it opens.</p>
+      )}
     </div>
   );
 }
@@ -155,7 +174,7 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
     stripePriceId: plan.stripePriceId || "",
     recommended: plan.recommended,
   });
-  const [regional, setRegional] = useState<Record<string, { price: string; currency: string; stripePriceId: string }>>(() =>
+  const [regional, setRegional] = useState<Record<string, { price: string; currency: string; stripePriceId: string; razorpayPlanId: string }>>(() =>
     Object.fromEntries(
       COUNTRIES.map((c) => {
         const r = plan.regionalPrices?.[c.code];
@@ -163,11 +182,12 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
           price: r?.amountCents != null ? (r.amountCents / 100).toFixed(2) : "",
           currency: (r?.currency || c.currency).toLowerCase(),
           stripePriceId: r?.stripePriceId || "",
+          razorpayPlanId: r?.razorpayPlanId || "",
         }];
       }),
     ),
   );
-  const setCountry = (code: string, k: "price" | "currency" | "stripePriceId") => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const setCountry = (code: string, k: "price" | "currency" | "stripePriceId" | "razorpayPlanId") => (e: React.ChangeEvent<HTMLInputElement>) =>
     setRegional((v) => ({ ...v, [code]: { ...v[code], [k]: e.target.value } }));
   const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -185,13 +205,18 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
     const countryPrices: Record<string, RegionalPrice> = {};
     for (const c of COUNTRIES) {
       const r = regional[c.code];
-      if (r.price.trim() === "" && r.stripePriceId.trim() === "") continue; // no price for this country
+      if (r.price.trim() === "" && r.stripePriceId.trim() === "" && r.razorpayPlanId.trim() === "") continue; // no price for this country
       const rc = Math.round(Number(r.price) * 100);
       if (r.price.trim() === "" || !isFinite(rc) || rc <= 0) {
         setErr(`The price for ${c.label} should be a number above zero, like ${SUGGESTED[plan.planKey]?.[c.code] || "1999"}.`);
         return;
       }
-      countryPrices[c.code] = { amountCents: rc, currency: r.currency.trim().toLowerCase(), stripePriceId: r.stripePriceId.trim() || null };
+      countryPrices[c.code] = {
+        amountCents: rc,
+        currency: r.currency.trim().toLowerCase(),
+        stripePriceId: r.stripePriceId.trim() || null,
+        razorpayPlanId: r.razorpayPlanId.trim() || null,
+      };
     }
     setBusy(true);
     setErr(null);
@@ -246,21 +271,29 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
             <legend className="px-1 text-xs font-medium text-muted-foreground">Prices by country (optional)</legend>
             <p className="text-[11px] text-muted-foreground">
               People who signed up in these countries see and pay this price. Everyone else, and anyone already paying in
-              another currency, pays the main price. Each needs its own monthly Stripe price in that currency. Leave a
-              country empty to use the main price there.
+              another currency, pays the main price. Each needs its own monthly Stripe price in that currency - or, for
+              India, a Razorpay plan (UPI AutoPay, cards, netbanking), which is used first when the server has
+              Razorpay keys. Leave a country empty to use the main price there.
             </p>
             {COUNTRIES.map((c) => (
               <div key={c.code} className="grid grid-cols-1 gap-2 sm:grid-cols-[8rem_1fr_1fr] sm:items-start">
                 <div className="text-sm font-medium sm:pt-8">{c.label}</div>
-                <Field label="Price per month" hint={SUGGESTED[plan.planKey] ? `Suggested ${SUGGESTED[plan.planKey][c.code]} ${c.currency.toUpperCase()}` : undefined}>
+                <Field label="Price per month" hint={SUGGESTED[plan.planKey] ? `Suggested ${SUGGESTED[plan.planKey][c.code]} ${c.currency.toUpperCase()}.${COUNTRY_NOTE[plan.planKey]?.[c.code] ? ` ${COUNTRY_NOTE[plan.planKey][c.code]}` : ""}` : undefined}>
                   <div className="flex gap-2">
                     <input className={inputCls} inputMode="decimal" value={regional[c.code].price} onChange={setCountry(c.code, "price")} placeholder={SUGGESTED[plan.planKey]?.[c.code] || ""} aria-label={`Price for ${c.label}`} />
                     <input className={`${inputCls} w-20 uppercase`} value={regional[c.code].currency} onChange={setCountry(c.code, "currency")} maxLength={3} aria-label={`Currency for ${c.label}`} />
                   </div>
                 </Field>
-                <Field label="Stripe price id" hint="Monthly, in that currency.">
-                  <input className={`${inputCls} font-mono`} value={regional[c.code].stripePriceId} onChange={setCountry(c.code, "stripePriceId")} placeholder="price_…" aria-label={`Stripe price for ${c.label}`} />
-                </Field>
+                <div className="min-w-0 space-y-2">
+                  <Field label="Stripe price id" hint={c.code === "IN" ? "Optional when a Razorpay plan is set." : "Monthly, in that currency."}>
+                    <input className={`${inputCls} font-mono`} value={regional[c.code].stripePriceId} onChange={setCountry(c.code, "stripePriceId")} placeholder="price_…" aria-label={`Stripe price for ${c.label}`} />
+                  </Field>
+                  {c.code === "IN" && (
+                    <Field label="Razorpay plan id" hint="From Razorpay, Subscriptions, Plans: monthly, INR, the same amount.">
+                      <input className={`${inputCls} font-mono`} value={regional[c.code].razorpayPlanId} onChange={setCountry(c.code, "razorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay plan for ${c.label}`} />
+                    </Field>
+                  )}
+                </div>
               </div>
             ))}
           </fieldset>
@@ -274,7 +307,7 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
         {!free && (
           <label className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-2">
             <input type="checkbox" className="mt-0.5" checked={skip} onChange={(e) => setSkip(e.target.checked)} />
-            Save without checking the price with Stripe (only if Stripe is down)
+            Save without checking the price with Stripe and Razorpay (only if they're down)
           </label>
         )}
         {err && <div className="sm:col-span-2"><ErrorBox message={err} /></div>}

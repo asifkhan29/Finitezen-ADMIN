@@ -3,7 +3,7 @@ import { CountryFilter, CountryPill, ExportBtn, Pill, SearchInput, Section, Td, 
 import { ExternalLink, Loader2 } from "lucide-react";
 import { adminPaymentApi , PaymentsLedgerResponse } from "@/components/admin/api/adminPaymentService";
 import type { Country } from "@/mock/data";
-import { money } from "@/components/admin/kit";
+import { money, PlanPill } from "@/components/admin/kit";
 
 const formatDate = (isoString: string | null) => {
   if (!isoString) return "Unknown";
@@ -97,9 +97,7 @@ export function PaymentsPage() {
                   <Td className="font-medium">{p.payer}</Td>
                   <Td><CountryPill c={(p.country as Country) || "US"} /></Td>
                   <Td>
-                    <Pill tone={p.role === "ELITE" ? "info" : p.role === "PRO" ? "ok" : "muted"}>
-                      {p.role}
-                    </Pill>
+                    <PlanPill planKey={p.role} />
                   </Td>
                   <Td>
                     <Pill tone={p.status?.toLowerCase() === "paid" ? "ok" : "bad"}>

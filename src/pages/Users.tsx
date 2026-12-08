@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CountryPill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
-import { adminApi, PLAN_KEYS, PLAN_LABEL } from "@/components/admin/api/adminApi";
+import { adminApi, PLAN_FILTERS, PLAN_LABEL, planCodeOf } from "@/components/admin/api/adminApi";
 import { adminHrApi } from "@/components/admin/api/adminHrService";
 import { Empty, ErrorBox, fmtDay, fromNow, Loading, num, PageTitle, PlanPill, Select, SourcePill, StatusDot, useLoad } from "@/components/admin/kit";
 
@@ -25,7 +25,7 @@ export function Users() {
     const term = q.trim().toLowerCase();
     return (data || []).filter((u) => {
       if (term && !`${u.email} ${u.name || ""} ${u.userId}`.toLowerCase().includes(term)) return false;
-      if (plan !== "All" && (u.planKey || "FREE") !== plan) return false;
+      if (plan !== "All" && planCodeOf(u.planKey || "FREE") !== plan) return false;
       if (state === "suspended" && !u.suspended) return false;
       if (state === "unfinished" && u.emailVerified) return false;
       if (state === "online" && !u.activeSessions) return false;
@@ -41,7 +41,7 @@ export function Users() {
           label="Plan"
           value={plan}
           onChange={setPlan}
-          options={[{ value: "All", label: "Every plan" }, ...PLAN_KEYS.map((k) => ({ value: k, label: PLAN_LABEL[k] }))]}
+          options={[{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: k === "TEST" ? "Test users" : PLAN_LABEL[k] }))]}
         />
         <Select
           label="Show"

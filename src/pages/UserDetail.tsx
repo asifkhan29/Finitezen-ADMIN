@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Ban, CalendarClock, Gift, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
+import { Ban, CalendarClock, FlaskConical, Gift, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
 import { CountryPill, Pill, Section, Stat, Td, Th } from "@/components/admin/primitives";
-import { adminApi, AccountOverview, Metric, PLAN_LABEL, SubscriptionRow } from "@/components/admin/api/adminApi";
+import { adminApi, AccountOverview, GRANTABLE, Metric, PLAN_LABEL, planCodeOf, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import {
-  Btn, Confirm, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, Loading, num, PlanPill, Select,
+  Btn, Confirm, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, Loading, money, num, PlanPill, Select,
   SourcePill, StatusDot, UsageBar, useLoad, useToast, words,
 } from "@/components/admin/kit";
 
-type Panel = null | "grant" | "endDate" | "endNow" | "stripeCancel" | "stripeUndo" | "suspend";
+type Panel = null | "grant" | "endDate" | "endNow" | "stripeCancel" | "stripeUndo" | "suspend" | "testerOn" | "testerOff";
+
+/** A test user: an admin's grant of the TEST plan (AdminSubscriptionService.setTester). */
+const isTester = (sub: SubscriptionRow | null) => !!sub && sub.source === "ADMIN_GRANT" && planCodeOf(sub.planKey) === "TEST";
 
 /** One account in full, and everything an admin can change on it. */
 export function UserDetail() {
@@ -266,6 +269,30 @@ export function UserDetail() {
           onClose={() => setPanel(null)}
         />
       )}
+      {panel === "testerOn" && (
+        <Confirm
+          title="Make them a test user?"
+          body={
+            <>
+              They get <b>every limit at its highest</b> and the features still in testing (global search today), with no
+              end date and no email. Their current plan is replaced. Only admins can switch this on or off.
+            </>
+          }
+          confirmLabel="Make test user"
+          onConfirm={() => adminApi.setTester(id, true).then(() => done("They're a test user now."))}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === "testerOff" && (
+        <Confirm
+          title="Stop them being a test user?"
+          body={<>They go back to <b>Free</b> straight away, like any downgrade: autopilot roles above Free pause and extra sign-ins end. No email is sent.</>}
+          confirmLabel="Move to Free"
+          danger
+          onConfirm={() => adminApi.setTester(id, false).then(() => done("No longer a test user. They're on Free now."))}
+          onClose={() => setPanel(null)}
+        />
+      )}
       {panel === "suspend" && (
         <Confirm
           title={suspended ? "Let this account back in?" : "Suspend this account?"}
@@ -298,32 +325,47 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
   if (!sub) return <p className="text-sm text-muted-foreground">No subscription record — they're on Free.</p>;
   const explain: Record<string, string> = {
     STRIPE: "They pay through Stripe. Change the price or refund in Stripe; here you can cancel at period end or undo it.",
+    RAZORPAY: "They pay through Razorpay (India). Refunds are in the Razorpay dashboard; here you can cancel at period end. Razorpay can't undo a cancel: after it ends they choose the plan again.",
     ADMIN_GRANT: "An admin gave this plan. You can move the end date, end it now or give another plan.",
     LAUNCH_OFFER: "Their free first month. You can move the end date, end it now or replace it with a plan you give.",
     FREE: "No paid plan. You can give them one, until a date or with no end.",
   };
+  const tester = isTester(sub);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-lg font-semibold">{sub.planName || PLAN_LABEL[sub.planKey] || sub.planKey}</span>
+        <span className="text-lg font-semibold">{PLAN_LABEL[planCodeOf(sub.planKey)] || sub.planName || sub.planKey}</span>
         <SourcePill source={sub.source} />
+        {tester && <Pill tone="warn">Test user</Pill>}
         {sub.cancelAtPeriodEnd && <Pill tone="warn">Cancels at period end</Pill>}
-        {!sub.entitled && sub.planKey !== "FREE" && <Pill tone="bad">Not active</Pill>}
+        {!sub.entitled && planCodeOf(sub.planKey) !== "FREE" && <Pill tone="bad">Not active</Pill>}
       </div>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <Fact k="Ends" v={sub.endsAt ? `${fmtDay(sub.endsAt)} (${fromNow(sub.endsAt)})` : "No end date"} />
         <Fact k="Status" v={words(sub.status)} />
-        {sub.source === "STRIPE" && <Fact k="Price" v={sub.amountCents != null ? `${(sub.amountCents / 100).toFixed(2)} ${(sub.currency || "").toUpperCase()}` : "—"} />}
+        {(sub.source === "STRIPE" || sub.source === "RAZORPAY") && <Fact k="Price" v={money(sub.amountCents, sub.currency)} />}
         {sub.source === "ADMIN_GRANT" && <Fact k="Given by" v={`${sub.adminGrantBy || "admin"}, ${fmtDay(sub.adminGrantedAt)}`} />}
         {sub.adminGrantNote && <Fact k="Note" v={sub.adminGrantNote} />}
       </dl>
-      <p className="text-xs text-muted-foreground">{explain[sub.source] || ""}</p>
+      <p className="text-xs text-muted-foreground">
+        {tester
+          ? "A test user: every limit at its highest and the features still in testing (global search). Only admins switch it on or off; off moves them to Free, with no email."
+          : explain[sub.source] || ""}
+      </p>
     </div>
   );
 }
 
 function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p: Panel) => void }) {
   const source = sub?.source || "FREE";
+  const tester = isTester(sub);
+  if (source === "RAZORPAY") {
+    return sub?.cancelAtPeriodEnd ? (
+      <span className="text-xs text-muted-foreground">Ends {fmtDay(sub.endsAt)}. Razorpay can't undo a cancel.</span>
+    ) : (
+      <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-3.5 w-3.5" /> Cancel at period end</Btn>
+    );
+  }
   if (source === "STRIPE") {
     return sub?.cancelAtPeriodEnd ? (
       <Btn onClick={() => onPick("stripeUndo")}><RotateCcw className="h-3.5 w-3.5" /> Undo cancel</Btn>
@@ -336,11 +378,16 @@ function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p:
       <Btn tone="primary" onClick={() => onPick("grant")}>
         <Gift className="h-3.5 w-3.5" /> {source === "FREE" ? "Give a plan" : source === "LAUNCH_OFFER" ? "Give a plan instead" : "Give another plan"}
       </Btn>
-      {(source === "ADMIN_GRANT" || source === "LAUNCH_OFFER") && (
+      {!tester && (source === "ADMIN_GRANT" || source === "LAUNCH_OFFER") && (
         <>
           <Btn onClick={() => onPick("endDate")}><CalendarClock className="h-3.5 w-3.5" /> Change end date</Btn>
           <Btn tone="danger" onClick={() => onPick("endNow")}><XCircle className="h-3.5 w-3.5" /> End now</Btn>
         </>
+      )}
+      {tester ? (
+        <Btn tone="danger" onClick={() => onPick("testerOff")}><FlaskConical className="h-3.5 w-3.5" /> Stop test user</Btn>
+      ) : (
+        <Btn onClick={() => onPick("testerOn")}><FlaskConical className="h-3.5 w-3.5" /> Make test user</Btn>
       )}
     </>
   );
@@ -353,7 +400,10 @@ const tomorrow = () => {
 };
 
 function GrantDialog({ userId, current, onClose, onDone }: { userId: string; current: SubscriptionRow | null; onClose: () => void; onDone: (m: string) => void }) {
-  const [planKey, setPlanKey] = useState(current && current.planKey !== "FREE" ? current.planKey : "PRO");
+  const [planKey, setPlanKey] = useState<string>(() => {
+    const now = planCodeOf(current?.planKey);
+    return (GRANTABLE as string[]).includes(now) ? now : "FREELANCER_PRO";
+  });
   const [noEnd, setNoEnd] = useState(false);
   const [endsOn, setEndsOn] = useState(() => {
     const d = new Date();
@@ -390,8 +440,16 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
             value={planKey}
             onChange={setPlanKey}
             className="mt-1 w-full text-sm"
-            options={["FREELANCER", "PRO", "ELITE", "TEAM"].map((k) => ({ value: k, label: PLAN_LABEL[k] }))}
+            options={GRANTABLE.map((k) => ({
+              value: k,
+              label: k === "FREELANCER_PRO" || k === "FREELANCER_ELITE" ? PLAN_LABEL[k] : `${PLAN_LABEL[k]} (coming soon)`,
+            }))}
           />
+          {planKey !== "FREELANCER_PRO" && planKey !== "FREELANCER_ELITE" && (
+            <span className="mt-1 block text-[11px] text-muted-foreground">
+              Not on sale yet: they get its limits early. To try features still in testing, use Make test user.
+            </span>
+          )}
         </label>
         <div>
           <span className="text-xs font-medium text-muted-foreground">Until</span>

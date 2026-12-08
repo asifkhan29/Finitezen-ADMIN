@@ -6,7 +6,23 @@ import { adminDashboardApi, DashboardMetricsResponse } from "@/components/admin/
 import { adminApi } from "@/components/admin/api/adminApi";
 import { Bars, DAYS_OPTIONS, DayColumns, ErrorBox, Loading, num, Select, useLoad } from "@/components/admin/kit";
 
-type Metrics = DashboardMetricsResponse & { freelancerUsers?: number; teamUsers?: number };
+type Metrics = DashboardMetricsResponse & {
+  freelancerUsers?: number;
+  teamUsers?: number;
+  /** People per plan key (FREE, FREELANCER_PRO, ... TEST). Older servers don't send it. */
+  usersByPlan?: Record<string, number>;
+};
+
+/** Since December 2026. The coming-soon plans and test users show only when someone is on them. */
+const PLAN_BARS: { key: string; label: string; dot: string; always?: boolean }[] = [
+  { key: "TEST", label: "Test users", dot: "bg-amber-500" },
+  { key: "COMPANY", label: "Company", dot: "bg-rose-500" },
+  { key: "AGENCY_ELITE", label: "Agency Elite", dot: "bg-fuchsia-500" },
+  { key: "AGENCY_PRO", label: "Agency Pro", dot: "bg-violet-500" },
+  { key: "FREELANCER_ELITE", label: "Freelancer Elite", dot: "bg-emerald-500", always: true },
+  { key: "FREELANCER_PRO", label: "Freelancer Pro", dot: "bg-sky-500", always: true },
+  { key: "FREE", label: "Free", dot: "bg-slate-400", always: true },
+];
 
 export function Dashboard() {
   const [days, setDays] = useState("30");
@@ -15,15 +31,19 @@ export function Dashboard() {
   const m = metrics.data;
   const p = platform.data;
 
-  const plans = m
-    ? [
-        { label: "Team", count: m.teamUsers ?? 0, dot: "bg-fuchsia-500" },
-        { label: "Elite", count: m.eliteUsers, dot: "bg-violet-500" },
-        { label: "Pro", count: m.proUsers, dot: "bg-emerald-500" },
-        { label: "Freelancer", count: m.freelancerUsers ?? 0, dot: "bg-sky-500" },
-        { label: "Free", count: m.normalUsers, dot: "bg-slate-400" },
-      ]
-    : [];
+  const byPlan = m?.usersByPlan;
+  const plans = !m
+    ? []
+    : byPlan
+      ? PLAN_BARS.map((b) => ({ label: b.label, count: byPlan[b.key] ?? 0, dot: b.dot, always: b.always })).filter((r) => r.always || r.count > 0)
+      : [
+          // An older server: its four counts, under today's names (Team became Agency Elite, and so on).
+          { label: "Agency Elite", count: m.teamUsers ?? 0, dot: "bg-fuchsia-500" },
+          { label: "Agency Pro", count: m.eliteUsers, dot: "bg-violet-500" },
+          { label: "Freelancer Elite", count: m.proUsers, dot: "bg-emerald-500" },
+          { label: "Freelancer Pro", count: m.freelancerUsers ?? 0, dot: "bg-sky-500" },
+          { label: "Free", count: m.normalUsers, dot: "bg-slate-400" },
+        ];
   const total = Math.max(1, m?.totalUsers || 0);
 
   return (

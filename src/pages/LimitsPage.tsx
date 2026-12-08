@@ -6,10 +6,16 @@ import { CountryFilter, CountryPill, Pill, SearchInput, Section, Th } from "@/co
 import { adminLimitsApi, AdminUserLimitDto } from "@/components/admin/api/adminLimitsService";
 import type { Country } from "@/mock/data";
 
-// The server names plans "<Plan> HR"; "Normal HR" is the Free plan.
-const TIERS = ["Normal HR", "Freelancer HR", "Pro HR", "Elite HR", "Team HR"] as const;
-const tierLabel = (r: string) => (r === "Normal HR" ? "Free" : r.replace(/ HR$/, ""));
-const tierTone = (r: string) => (r === "Elite HR" || r === "Team HR" ? "info" : r === "Normal HR" ? "muted" : "ok");
+// The server names plans "<Plan> HR" ("Free HR", "Freelancer Pro HR"...). "Normal HR" is Free too.
+const TIERS = ["Free", "Freelancer Pro", "Freelancer Elite", "Agency Pro", "Agency Elite", "Company", "Test user"] as const;
+const tierLabel = (r: string) => {
+  const name = (r || "").replace(/ HR$/, "");
+  return name === "Normal" || !name ? "Free" : name;
+};
+const tierTone = (r: string) => {
+  const name = tierLabel(r);
+  return name === "Free" ? "muted" : name === "Test user" ? "warn" : name.startsWith("Agency") || name === "Company" ? "info" : "ok";
+};
 
 function LimitCell({ used, cap }: { used: number; cap: number }) {
   const pct = Math.min(100, Math.round((used / Math.max(1, cap)) * 100));
@@ -64,7 +70,7 @@ export function LimitsPage() {
     return users.filter((u) => {
       const c = (u.country || "US") as Country;
       return (
-        (roleFilter === "All" || u.role === roleFilter) &&
+        (roleFilter === "All" || tierLabel(u.role) === roleFilter) &&
         (country === "All" || c === country) &&
         ((u.email || "").toLowerCase().includes(term) || (u.name || "").toLowerCase().includes(term))
       );
@@ -100,7 +106,7 @@ export function LimitsPage() {
             className="rounded-md border bg-background px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="All">Every plan</option>
-            {TIERS.map((t) => <option key={t} value={t}>{tierLabel(t)}</option>)}
+            {TIERS.map((t) => <option key={t} value={t}>{t === "Test user" ? "Test users" : t}</option>)}
           </select>
         </div>
       </div>

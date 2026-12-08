@@ -37,15 +37,47 @@ const qs = (params: Record<string, string | number | boolean | null | undefined>
 
 // ── plans ──────────────────────────────────────────────────────────────
 
-export type PlanKey = "FREE" | "FREELANCER" | "PRO" | "ELITE" | "TEAM";
-export const PLAN_KEYS: PlanKey[] = ["FREE", "FREELANCER", "PRO", "ELITE", "TEAM"];
-export const PLAN_LABEL: Record<string, string> = {
-  FREE: "Free",
-  FREELANCER: "Freelancer",
-  PRO: "Pro",
-  ELITE: "Elite",
-  TEAM: "Team",
+/**
+ * The plans since December 2026. Free, Freelancer Pro and Freelancer Elite are
+ * on sale; the agency plans and Company are coming soon (they can be named,
+ * priced and given, not sold). TEST is the test user: never sold or listed
+ * as a plan, switched on per person (UserDetail).
+ */
+export type PlanKey = "FREE" | "FREELANCER_PRO" | "FREELANCER_ELITE" | "AGENCY_PRO" | "AGENCY_ELITE" | "COMPANY";
+export const PLAN_KEYS: PlanKey[] = ["FREE", "FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
+/** What an admin can give: every paid plan. Free is "end their plan"; a test user has its own switch. */
+export const GRANTABLE: PlanKey[] = ["FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
+
+/** Any spelling (today's key, the old key, the role) -> today's key. Unknown -> as given, upper case. */
+const PLAN_CODES: Record<string, string> = {
+  FREE: "FREE", NORMAL: "FREE", NONE: "FREE", ROLE_NORMAL_HR: "FREE",
+  FREELANCER_PRO: "FREELANCER_PRO", ROLE_FREELANCER_PRO_HR: "FREELANCER_PRO", FREELANCER: "FREELANCER_PRO", ROLE_FREELANCER_HR: "FREELANCER_PRO",
+  FREELANCER_ELITE: "FREELANCER_ELITE", ROLE_FREELANCER_ELITE_HR: "FREELANCER_ELITE", PRO: "FREELANCER_ELITE", ROLE_PRO_HR: "FREELANCER_ELITE",
+  AGENCY_PRO: "AGENCY_PRO", ROLE_AGENCY_PRO_HR: "AGENCY_PRO", ELITE: "AGENCY_PRO", ROLE_ELITE_HR: "AGENCY_PRO",
+  AGENCY_ELITE: "AGENCY_ELITE", ROLE_AGENCY_ELITE_HR: "AGENCY_ELITE", TEAM: "AGENCY_ELITE", ROLE_TEAM_HR: "AGENCY_ELITE",
+  COMPANY: "COMPANY", ROLE_COMPANY_HR: "COMPANY",
+  TEST: "TEST", ROLE_TEST_HR: "TEST",
 };
+export function planCodeOf(key?: string | null): string {
+  const k = (key || "").trim().toUpperCase().replace(/\s+/g, "_");
+  return PLAN_CODES[k] || k;
+}
+
+const NAMES: Record<string, string> = {
+  FREE: "Free",
+  FREELANCER_PRO: "Freelancer Pro",
+  FREELANCER_ELITE: "Freelancer Elite",
+  AGENCY_PRO: "Agency Pro",
+  AGENCY_ELITE: "Agency Elite",
+  COMPANY: "Company",
+  TEST: "Test user",
+};
+/** A plan's name by any spelling of its key: PLAN_LABEL["PRO"] is "Freelancer Elite". */
+export const PLAN_LABEL: Record<string, string> = Object.fromEntries(
+  Object.entries(PLAN_CODES).map(([k, code]) => [k, NAMES[code]]),
+);
+/** Plan pills and filters: the test user beside the plans. */
+export const PLAN_FILTERS: string[] = [...PLAN_KEYS, "TEST"];
 
 export interface PlanView {
   planKey: PlanKey;
@@ -65,12 +97,18 @@ export interface PlanView {
   limits: { title: string; items: string[] }[];
   /** Prices for a country, by code ("IN", "SA"). Others, and anyone already paying, get the main price. */
   regionalPrices?: Record<string, RegionalPrice>;
+  /** "FREE" | "FREELANCER" | "AGENCY" | "COMPANY". Optional: an older backend. */
+  category?: string;
+  /** Coming soon: can be named, priced and given, but not put on sale. */
+  comingSoon?: boolean;
 }
 
 export interface RegionalPrice {
   stripePriceId: string | null;
   amountCents: number | null;
   currency: string | null;
+  /** India: the Razorpay plan ("plan_…") that charges this price monthly. Set = India pays through Razorpay. */
+  razorpayPlanId?: string | null;
 }
 
 export interface PlanUpdate {
@@ -90,9 +128,10 @@ export interface PlanUpdate {
 
 // ── subscriptions ──────────────────────────────────────────────────────
 
-export type PlanSource = "STRIPE" | "ADMIN_GRANT" | "LAUNCH_OFFER" | "FREE";
+export type PlanSource = "STRIPE" | "RAZORPAY" | "ADMIN_GRANT" | "LAUNCH_OFFER" | "FREE";
 export const SOURCE_LABEL: Record<string, string> = {
   STRIPE: "Paying",
+  RAZORPAY: "Paying · Razorpay",
   ADMIN_GRANT: "Given by admin",
   LAUNCH_OFFER: "Free first month",
   FREE: "Free",
@@ -116,12 +155,41 @@ export interface SubscriptionRow {
   currency: string | null;
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
+  /** Set while they pay through Razorpay (India). */
+  razorpaySubscriptionId?: string | null;
   adminGrantedAt: string | null;
   adminGrantBy: string | null;
   adminGrantNote: string | null;
   launchOfferEndsAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+}
+
+/** One account in the plan move's report. */
+export interface PlanMovePerson {
+  userId: string;
+  email: string | null;
+  was: string | null;
+  renews?: string | null;
+  note?: string | null;
+  result?: string | null;
+}
+
+/** GET /api/admin/subscriptions/plan-move (PlanRenameMigration.report). */
+export interface PlanMoveRecord {
+  status: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  report: {
+    accountsChecked?: number;
+    movedToFree?: number;
+    movedFrom?: Record<string, number>;
+    stripePayersMoved?: PlanMovePerson[];
+    talentVision?: PlanMovePerson[];
+    rolesCorrected?: number;
+    planRows?: string[];
+    problems?: string[];
+  } | null;
 }
 
 export interface HistoryEntry {
@@ -321,6 +389,16 @@ export const adminApi = {
     request<SubscriptionRow>(`/api/admin/subscriptions/${userId}/stripe/cancel-at-period-end`, { method: "POST" }),
   stripeReactivate: (userId: string) =>
     request<SubscriptionRow>(`/api/admin/subscriptions/${userId}/stripe/reactivate`, { method: "POST" }),
+  /** Test user on (every limit at its highest, features in testing) or off (back to Free). */
+  setTester: (userId: string, on: boolean) =>
+    request<SubscriptionRow>(`/api/admin/subscriptions/${userId}/tester`, { method: "POST", ...json({ on }) }),
+  /** What the December 2026 plan move did, or null before it has run (the server answers 404). */
+  planMove: async (): Promise<PlanMoveRecord | null> => {
+    const res = await apiClient("/api/admin/subscriptions/plan-move");
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`The server answered ${res.status}.`);
+    return (await res.json()) as PlanMoveRecord;
+  },
 
   // accounts
   registrations: (f: { days?: number; q?: string; verified?: boolean | null }) =>

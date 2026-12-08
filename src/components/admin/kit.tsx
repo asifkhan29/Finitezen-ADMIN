@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, RefreshCw, X } from "lucide-react";
 import { Pill } from "./primitives";
-import { PLAN_LABEL, SOURCE_LABEL } from "./api/adminApi";
+import { PLAN_LABEL, planCodeOf, SOURCE_LABEL } from "./api/adminApi";
 
 /* Small shared pieces for the admin pages: loading, errors, dates, buttons,
    a confirm box and a dialog. Plain words everywhere. */
@@ -135,16 +135,18 @@ export function words(v?: string | null) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** Any spelling of a plan (today's key, the old key, the role) as its name today. */
 export function PlanPill({ planKey, name }: { planKey?: string | null; name?: string | null }) {
-  const key = (planKey || "FREE").toUpperCase();
-  const label = name && name !== key ? name : PLAN_LABEL[key] || words(key);
-  const tone = key === "FREE" ? "muted" : key === "ELITE" || key === "TEAM" ? "info" : "ok";
+  const key = planCodeOf(planKey || "FREE");
+  // The name on the row, unless it's an old one ("Pro") or only the key again.
+  const label = PLAN_LABEL[key] || (name && name.toUpperCase() !== key ? name : words(key));
+  const tone = key === "FREE" ? "muted" : key === "TEST" ? "warn" : key.startsWith("AGENCY") || key === "COMPANY" ? "info" : "ok";
   return <Pill tone={tone}>{label}</Pill>;
 }
 
 export function SourcePill({ source }: { source?: string | null }) {
   if (!source) return <span className="text-xs text-muted-foreground">—</span>;
-  const tone = source === "STRIPE" ? "ok" : source === "ADMIN_GRANT" ? "info" : source === "LAUNCH_OFFER" ? "warn" : "muted";
+  const tone = source === "STRIPE" || source === "RAZORPAY" ? "ok" : source === "ADMIN_GRANT" ? "info" : source === "LAUNCH_OFFER" ? "warn" : "muted";
   return <Pill tone={tone}>{SOURCE_LABEL[source] || words(source)}</Pill>;
 }
 
