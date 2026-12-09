@@ -4,6 +4,7 @@ import { ExternalLink, Loader2 } from "lucide-react";
 import { adminPaymentApi , PaymentsLedgerResponse } from "@/components/admin/api/adminPaymentService";
 import type { Country } from "@/mock/data";
 import { money, PlanPill } from "@/components/admin/kit";
+import { PaymentSwitches } from "@/components/admin/PaymentSwitches";
 
 const formatDate = (isoString: string | null) => {
   if (!isoString) return "Unknown";
@@ -72,6 +73,8 @@ export function PaymentsPage() {
           {/* <ExportBtn /> */}
         </div>
       </div>
+
+      <PaymentSwitches />
 
       <Section title="Ledger History">
         <div className="overflow-x-auto">

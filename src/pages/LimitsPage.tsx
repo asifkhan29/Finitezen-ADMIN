@@ -7,7 +7,7 @@ import { adminLimitsApi, AdminUserLimitDto } from "@/components/admin/api/adminL
 import type { Country } from "@/mock/data";
 
 // The server names plans "<Plan> HR" ("Free HR", "Freelancer Pro HR"...). "Normal HR" is Free too.
-const TIERS = ["Free", "Freelancer Pro", "Freelancer Elite", "Agency Pro", "Agency Elite", "Company", "Test user"] as const;
+const TIERS = ["Free", "Solo Pro", "Solo Elite", "Agency Pro", "Agency Elite", "Company", "Test user"] as const;
 const tierLabel = (r: string) => {
   const name = (r || "").replace(/ HR$/, "");
   return name === "Normal" || !name ? "Free" : name;

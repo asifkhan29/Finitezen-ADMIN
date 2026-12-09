@@ -7,6 +7,36 @@ import { apiClient } from "./apiClient";
  * can show them as they are. See docs/admin-api.md in the backend.
  */
 
+/** One kind of data an account deletion removes, with how many. */
+export interface DeletionItem {
+  key: string;
+  label: string;
+  count: number;
+}
+
+/** What deleting an account would remove, and whether it can be deleted now. */
+export interface DeletionPreview {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  country: string | null;
+  planName: string;
+  canDelete: boolean;
+  /** Why it can't be deleted now (still paying, or an admin account); null when it can. */
+  blockedBecause: string | null;
+  willRemove: DeletionItem[];
+  kept: string[];
+}
+
+export interface AccountDeleted {
+  userId: string;
+  email: string | null;
+  removed: DeletionItem[];
+  /** Stored CV files and interview videos, removed in the background. */
+  filesToRemove: number;
+  kept: string[];
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await apiClient(path, init);
   const text = await res.text();
@@ -38,19 +68,20 @@ const qs = (params: Record<string, string | number | boolean | null | undefined>
 // ── plans ──────────────────────────────────────────────────────────────
 
 /**
- * The plans since December 2026. Free, Freelancer Pro and Freelancer Elite are
- * on sale; the agency plans and Company are coming soon (they can be named,
+ * The plans since December 2026. Free, Lite, Solo Pro and Solo Elite (keys
+ * LITE, FREELANCER_PRO and FREELANCER_ELITE) are on sale; the agency plans and Company are coming soon (they can be named,
  * priced and given, not sold). TEST is the test user: never sold or listed
  * as a plan, switched on per person (UserDetail).
  */
-export type PlanKey = "FREE" | "FREELANCER_PRO" | "FREELANCER_ELITE" | "AGENCY_PRO" | "AGENCY_ELITE" | "COMPANY";
-export const PLAN_KEYS: PlanKey[] = ["FREE", "FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
+export type PlanKey = "FREE" | "LITE" | "FREELANCER_PRO" | "FREELANCER_ELITE" | "AGENCY_PRO" | "AGENCY_ELITE" | "COMPANY";
+export const PLAN_KEYS: PlanKey[] = ["FREE", "LITE", "FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
 /** What an admin can give: every paid plan. Free is "end their plan"; a test user has its own switch. */
-export const GRANTABLE: PlanKey[] = ["FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
+export const GRANTABLE: PlanKey[] = ["LITE", "FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
 
 /** Any spelling (today's key, the old key, the role) -> today's key. Unknown -> as given, upper case. */
 const PLAN_CODES: Record<string, string> = {
   FREE: "FREE", NORMAL: "FREE", NONE: "FREE", ROLE_NORMAL_HR: "FREE",
+  LITE: "LITE", ROLE_LITE_HR: "LITE",
   FREELANCER_PRO: "FREELANCER_PRO", ROLE_FREELANCER_PRO_HR: "FREELANCER_PRO", FREELANCER: "FREELANCER_PRO", ROLE_FREELANCER_HR: "FREELANCER_PRO",
   FREELANCER_ELITE: "FREELANCER_ELITE", ROLE_FREELANCER_ELITE_HR: "FREELANCER_ELITE", PRO: "FREELANCER_ELITE", ROLE_PRO_HR: "FREELANCER_ELITE",
   AGENCY_PRO: "AGENCY_PRO", ROLE_AGENCY_PRO_HR: "AGENCY_PRO", ELITE: "AGENCY_PRO", ROLE_ELITE_HR: "AGENCY_PRO",
@@ -65,14 +96,15 @@ export function planCodeOf(key?: string | null): string {
 
 const NAMES: Record<string, string> = {
   FREE: "Free",
-  FREELANCER_PRO: "Freelancer Pro",
-  FREELANCER_ELITE: "Freelancer Elite",
+  LITE: "Lite",
+  FREELANCER_PRO: "Solo Pro",
+  FREELANCER_ELITE: "Solo Elite",
   AGENCY_PRO: "Agency Pro",
   AGENCY_ELITE: "Agency Elite",
   COMPANY: "Company",
   TEST: "Test user",
 };
-/** A plan's name by any spelling of its key: PLAN_LABEL["PRO"] is "Freelancer Elite". */
+/** A plan's name by any spelling of its key: PLAN_LABEL["PRO"] is "Solo Elite". */
 export const PLAN_LABEL: Record<string, string> = Object.fromEntries(
   Object.entries(PLAN_CODES).map(([k, code]) => [k, NAMES[code]]),
 );
@@ -80,7 +112,8 @@ export const PLAN_LABEL: Record<string, string> = Object.fromEntries(
 export const PLAN_FILTERS: string[] = [...PLAN_KEYS, "TEST"];
 
 export interface PlanView {
-  planKey: PlanKey;
+  /** A built-in plan's key, or the key of a plan an admin added ("SOLO_PRO_YEARLY"). */
+  planKey: PlanKey | string;
   exists: boolean;
   name: string | null;
   subtitle: string | null;
@@ -101,6 +134,53 @@ export interface PlanView {
   category?: string;
   /** Coming soon: can be named, priced and given, but not put on sale. */
   comingSoon?: boolean;
+  /** A plan an admin added: its own key, name and prices, and the limits of baseTier. */
+  added?: boolean;
+  /** The built-in plan whose limits an added plan uses ("FREELANCER_PRO"); null for a built-in plan. */
+  baseTier?: string | null;
+  /** That plan's name ("Solo Pro"). */
+  baseName?: string | null;
+  /** An added plan nobody has, had or paid for, never on sale: it can be deleted. */
+  deletable?: boolean;
+  /** Why an added plan can't be deleted now, in words; null when it can (or for a built-in plan). */
+  notDeletableBecause?: string | null;
+}
+
+/**
+ * POST /api/admin/plans: a new plan with its own key and name, and the limits
+ * of a built-in paid plan (baseTier). It starts off sale; prices and putting
+ * it on sale are the usual Edit and Put on sale.
+ */
+export interface PlanCreate {
+  planKey: string;
+  baseTier: string;
+  name: string;
+  subtitle?: string | null;
+  description?: string | null;
+}
+
+/** A new plan's key from its name: "Solo Pro (yearly)" -> "SOLO_PRO_YEARLY". */
+export function planKeyFromName(name: string): string {
+  const k = name
+    .normalize("NFKD")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toUpperCase()
+    .slice(0, 40)
+    .replace(/_+$/g, "");
+  return /^[A-Z]/.test(k) ? k : k ? `PLAN_${k}`.slice(0, 40) : "";
+}
+
+/** Keys a new plan can't take: the built-in plans', their old keys, the test user's. */
+const TAKEN_KEYS = new Set([...Object.keys(PLAN_CODES), "NONE"]);
+
+/** Null when the key can be used for a new plan; otherwise why not. The server checks it again. */
+export function newPlanKeyProblem(key: string): string | null {
+  if (!/^[A-Z][A-Z0-9_]{2,39}$/.test(key)) {
+    return "Use 3 to 40 capital letters, digits and _, starting with a letter, like SOLO_PRO_YEARLY.";
+  }
+  if (TAKEN_KEYS.has(key) || key.startsWith("ROLE_")) return "A built-in plan uses that key. Pick another.";
+  return null;
 }
 
 export interface RegionalPrice {
@@ -157,12 +237,33 @@ export interface SubscriptionRow {
   stripeSubscriptionId: string | null;
   /** Set while they pay through Razorpay (India). */
   razorpaySubscriptionId?: string | null;
+  /** The Stripe or Razorpay subscription they paid through before it ended (null if they never paid). */
+  endedSubscriptionId?: string | null;
   adminGrantedAt: string | null;
   adminGrantBy: string | null;
   adminGrantNote: string | null;
   launchOfferEndsAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+}
+
+/** The last payment on a paid plan: what a refund goes back against. Amounts in cents / paise / halalas. */
+export interface LastPayment {
+  provider: "STRIPE" | "RAZORPAY";
+  /** Stripe invoice id (in_...) or Razorpay payment id (pay_...). */
+  reference: string;
+  amountPaid: number;
+  alreadyRefunded: number;
+  currency: string | null;
+  paidAt: string | null;
+}
+
+export interface EndPaidNowResult {
+  subscription: SubscriptionRow;
+  lastPayment: LastPayment | null;
+  refund: { provider: string; refundId: string | null; amount: number; currency: string | null; status: string | null } | null;
+  /** Set when a refund was asked for but not made: the plan has still ended. */
+  refundProblem: string | null;
 }
 
 /** One account in the plan move's report. */
@@ -363,6 +464,26 @@ export interface JobDetail {
   activity: { at: string | null; action: string; outcome: string | null; summary: string | null; denialCode: string | null; jobCandidateId: string | null }[];
 }
 
+/** Which payment services take new purchases (Payments page). */
+export interface PaymentSettingsView {
+  /** Razorpay charges India's prices. Off: no new purchases through it. */
+  razorpayOn: boolean;
+  /** Stripe charges every other price. */
+  stripeOn: boolean;
+  /** The server has Razorpay's keys; without them the switch does nothing. */
+  razorpaySetUp: boolean;
+  stripeSetUp: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  /** Country by country: who would charge each paid plan; canBuy false = no buy buttons there. */
+  countries: {
+    code: string;
+    name: string;
+    canBuy: boolean;
+    plans: { planKey: string; name: string | null; amountCents: number | null; currency: string | null; service: "RAZORPAY" | "STRIPE" | "NONE" }[];
+  }[];
+}
+
 // ── calls ──────────────────────────────────────────────────────────────
 
 const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
@@ -374,6 +495,16 @@ export const adminApi = {
     request<PlanView>(`/api/admin/plans/${key}`, { method: "PUT", ...json(update) }),
   setOnSale: (key: string, active: boolean) =>
     request<PlanView>(`/api/admin/plans/${key}/on-sale?active=${active}`, { method: "POST" }),
+  /** Adds a plan (off sale). The server refuses a taken key or name, and a base that isn't a paid plan. */
+  createPlan: (body: PlanCreate) => request<PlanView>("/api/admin/plans", { method: "POST", ...json(body) }),
+  /** Deletes a plan an admin added, only while nobody has, had or paid for it and it was never on sale. */
+  deletePlan: (key: string) =>
+    request<{ deleted: boolean; planKey: string }>(`/api/admin/plans/${encodeURIComponent(key)}`, { method: "DELETE" }),
+
+  // payments: switch Razorpay / Stripe on or off for new purchases
+  paymentSettings: () => request<PaymentSettingsView>("/api/admin/payment-settings"),
+  setPaymentSettings: (change: { razorpayOn?: boolean; stripeOn?: boolean }) =>
+    request<PaymentSettingsView>("/api/admin/payment-settings", { method: "PUT", ...json(change) }),
 
   // subscriptions
   subscriptions: (f: { q?: string; plan?: string; source?: string }) =>
@@ -389,6 +520,14 @@ export const adminApi = {
     request<SubscriptionRow>(`/api/admin/subscriptions/${userId}/stripe/cancel-at-period-end`, { method: "POST" }),
   stripeReactivate: (userId: string) =>
     request<SubscriptionRow>(`/api/admin/subscriptions/${userId}/stripe/reactivate`, { method: "POST" }),
+  /** Their last payment on the paid plan they have now (null when nothing was paid on it). */
+  lastPayment: async (userId: string): Promise<LastPayment | null> => {
+    const p = await request<LastPayment | { none: true }>(`/api/admin/subscriptions/${userId}/last-payment`);
+    return "none" in p ? null : p;
+  },
+  /** Ends a paid plan now (Stripe or Razorpay); refund NONE, FULL, or PART with amount in cents / paise. */
+  endPaidNow: (userId: string, body: { refund: "NONE" | "FULL" | "PART"; amount?: number | null; note?: string | null }) =>
+    request<EndPaidNowResult>(`/api/admin/subscriptions/${userId}/end-paid-now`, { method: "POST", ...json(body) }),
   /** Test user on (every limit at its highest, features in testing) or off (back to Free). */
   setTester: (userId: string, on: boolean) =>
     request<SubscriptionRow>(`/api/admin/subscriptions/${userId}/tester`, { method: "POST", ...json({ on }) }),
@@ -407,6 +546,15 @@ export const adminApi = {
     request<SignInReport>(`/api/admin/accounts/sign-ins${qs(f)}`),
   overview: (userId: string) => request<AccountOverview>(`/api/admin/accounts/${userId}/overview`),
   platform: (days = 30) => request<Platform>(`/api/admin/accounts/platform?days=${days}`),
+
+  // delete an account for good: preview first, then delete with their email typed
+  deletionPreview: (userId: string) =>
+    request<DeletionPreview>(`/api/admin/accounts/${encodeURIComponent(userId)}/deletion`),
+  deleteAccount: (userId: string, confirmEmail: string) =>
+    request<AccountDeleted>(`/api/admin/accounts/${encodeURIComponent(userId)}/delete`, {
+      method: "POST",
+      ...json({ confirmEmail }),
+    }),
 
   // suspend / let back in (returns the new status)
   toggleStatus: (userId: string) =>

@@ -136,7 +136,7 @@ function PlanMoveReport() {
         </div>
         <p>
           {r.accountsChecked ?? 0} accounts checked, <b>{r.movedToFree ?? 0}</b> moved to Free
-          {from.length > 0 && <span className="text-muted-foreground"> ({from.join(", ")})</span>}, {kept.length} kept on Freelancer Pro (TalentVision).
+          {from.length > 0 && <span className="text-muted-foreground"> ({from.join(", ")})</span>}, {kept.length} kept on Solo Pro (TalentVision).
         </p>
         {payers.length > 0 && (
           <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">

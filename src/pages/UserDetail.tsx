@@ -1,15 +1,15 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Ban, CalendarClock, FlaskConical, Gift, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Ban, CalendarClock, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
 import { CountryPill, Pill, Section, Stat, Td, Th } from "@/components/admin/primitives";
-import { adminApi, AccountOverview, GRANTABLE, Metric, PLAN_LABEL, planCodeOf, SubscriptionRow } from "@/components/admin/api/adminApi";
+import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import {
   Btn, Confirm, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, Loading, money, num, PlanPill, Select,
   SourcePill, StatusDot, UsageBar, useLoad, useToast, words,
 } from "@/components/admin/kit";
 
-type Panel = null | "grant" | "endDate" | "endNow" | "stripeCancel" | "stripeUndo" | "suspend" | "testerOn" | "testerOff";
+type Panel = null | "grant" | "endDate" | "endNow" | "endPaid" | "stripeCancel" | "stripeUndo" | "suspend" | "testerOn" | "testerOff" | "delete";
 
 /** A test user: an admin's grant of the TEST plan (AdminSubscriptionService.setTester). */
 const isTester = (sub: SubscriptionRow | null) => !!sub && sub.source === "ADMIN_GRANT" && planCodeOf(sub.planKey) === "TEST";
@@ -18,6 +18,7 @@ const isTester = (sub: SubscriptionRow | null) => !!sub && sub.source === "ADMIN
 export function UserDetail() {
   const { id = "" } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
   const [panel, setPanel] = useState<Panel>(null);
 
   const { data, error, loading, reload } = useLoad(async () => {
@@ -235,9 +236,29 @@ export function UserDetail() {
         </Section>
       </div>
 
+      <div className="flex flex-col gap-3 rounded-xl border border-red-500/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">Delete this account</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Removes their CVs, searches, ANIE chats, mailboxes, autopilot jobs and sign-in for good. Payment records are kept.
+          </p>
+        </div>
+        <Btn tone="danger" className="shrink-0" onClick={() => setPanel("delete")}>
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete account
+        </Btn>
+      </div>
+
       <p className="text-[11px] text-muted-foreground">Account id: <span className="font-mono">{a.userId}</span></p>
 
       {/* dialogs */}
+      {panel === "delete" && (
+        <DeleteAccountDialog
+          userId={id}
+          onClose={() => setPanel(null)}
+          onDeleted={(msg) => navigate("/users", { replace: true, state: { notice: msg } })}
+        />
+      )}
       {panel === "grant" && <GrantDialog userId={id} current={sub} onClose={() => setPanel(null)} onDone={done} />}
       {panel === "endDate" && sub && <EndDateDialog sub={sub} onClose={() => setPanel(null)} onDone={done} />}
       {panel === "endNow" && sub && (
@@ -250,6 +271,7 @@ export function UserDetail() {
           onClose={() => setPanel(null)}
         />
       )}
+      {panel === "endPaid" && sub && <EndPaidDialog sub={sub} onClose={() => setPanel(null)} onDone={done} />}
       {panel === "stripeCancel" && (
         <Confirm
           title="Cancel at the end of the paid period?"
@@ -324,12 +346,13 @@ function Fact({ k, v }: { k: string; v: React.ReactNode }) {
 function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
   if (!sub) return <p className="text-sm text-muted-foreground">No subscription record — they're on Free.</p>;
   const explain: Record<string, string> = {
-    STRIPE: "They pay through Stripe. Change the price or refund in Stripe; here you can cancel at period end or undo it.",
-    RAZORPAY: "They pay through Razorpay (India). Refunds are in the Razorpay dashboard; here you can cancel at period end. Razorpay can't undo a cancel: after it ends they choose the plan again.",
+    STRIPE: "They pay through Stripe. Cancel at period end keeps the plan to the date paid for (you can undo it until then). End now stops it today, with or without a refund of the last payment. Either way the account is then plain Free and you can give it a plan.",
+    RAZORPAY: "They pay through Razorpay (India). Cancel at period end keeps the plan to the date paid for (Razorpay can't undo a cancel). End now stops it today, with or without a refund of the last payment. Either way the account is then plain Free and you can give it a plan.",
     ADMIN_GRANT: "An admin gave this plan. You can move the end date, end it now or give another plan.",
     LAUNCH_OFFER: "Their free first month. You can move the end date, end it now or replace it with a plan you give.",
     FREE: "No paid plan. You can give them one, until a date or with no end.",
   };
+  const paidBefore = sub.source === "FREE" && !!sub.endedSubscriptionId;
   const tester = isTester(sub);
   return (
     <div className="space-y-3">
@@ -351,6 +374,7 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
         {tester
           ? "A test user: every limit at its highest and the features still in testing (global search). Only admins switch it on or off; off moves them to Free, with no email."
           : explain[sub.source] || ""}
+        {paidBefore && " They paid before; that subscription has ended, so nothing stops a new plan."}
       </p>
     </div>
   );
@@ -359,18 +383,33 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
 function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p: Panel) => void }) {
   const source = sub?.source || "FREE";
   const tester = isTester(sub);
+  const endPaid = (
+    <Btn tone="danger" onClick={() => onPick("endPaid")}><Undo2 className="h-3.5 w-3.5" /> End now / refund</Btn>
+  );
   if (source === "RAZORPAY") {
     return sub?.cancelAtPeriodEnd ? (
-      <span className="text-xs text-muted-foreground">Ends {fmtDay(sub.endsAt)}. Razorpay can't undo a cancel.</span>
+      <>
+        <span className="self-center text-xs text-muted-foreground">Ends {fmtDay(sub.endsAt)}. Razorpay can't undo a cancel.</span>
+        {endPaid}
+      </>
     ) : (
-      <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-3.5 w-3.5" /> Cancel at period end</Btn>
+      <>
+        <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-3.5 w-3.5" /> Cancel at period end</Btn>
+        {endPaid}
+      </>
     );
   }
   if (source === "STRIPE") {
     return sub?.cancelAtPeriodEnd ? (
-      <Btn onClick={() => onPick("stripeUndo")}><RotateCcw className="h-3.5 w-3.5" /> Undo cancel</Btn>
+      <>
+        <Btn onClick={() => onPick("stripeUndo")}><RotateCcw className="h-3.5 w-3.5" /> Undo cancel</Btn>
+        {endPaid}
+      </>
     ) : (
-      <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-3.5 w-3.5" /> Cancel at period end</Btn>
+      <>
+        <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-3.5 w-3.5" /> Cancel at period end</Btn>
+        {endPaid}
+      </>
     );
   }
   return (
@@ -399,11 +438,37 @@ const tomorrow = () => {
   return d.toISOString().slice(0, 10);
 };
 
+/** The plans on sale today (SubscriptionTier.purchasable on the server): the Solo plans. */
+const ON_SALE: string[] = ["LITE", "FREELANCER_PRO", "FREELANCER_ELITE"];
+
 function GrantDialog({ userId, current, onClose, onDone }: { userId: string; current: SubscriptionRow | null; onClose: () => void; onDone: (m: string) => void }) {
   const [planKey, setPlanKey] = useState<string>(() => {
     const now = planCodeOf(current?.planKey);
     return (GRANTABLE as string[]).includes(now) ? now : "FREELANCER_PRO";
   });
+  // Plans an admin added can be given too; the list still works if they can't be loaded.
+  const [added, setAdded] = useState<{ key: string; name: string; base: string; soon: boolean }[]>([]);
+  useEffect(() => {
+    let live = true;
+    adminApi
+      .plans()
+      .then((all) => {
+        if (!live) return;
+        const mine = all
+          .filter((p) => p.added)
+          .map((p) => ({ key: String(p.planKey), name: p.name || String(p.planKey), base: p.baseName || PLAN_LABEL[p.baseTier || ""] || "", soon: !!p.comingSoon }));
+        setAdded(mine);
+        const now = String(current?.planKey || "").toUpperCase();
+        if (mine.some((p) => p.key === now)) setPlanKey(now);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [current?.planKey]);
+  const addedPlan = added.find((p) => p.key === planKey);
+  const planName = addedPlan?.name || PLAN_LABEL[planKey] || planKey;
+  const comingSoon = addedPlan ? addedPlan.soon : !ON_SALE.includes(planKey);
   const [noEnd, setNoEnd] = useState(false);
   const [endsOn, setEndsOn] = useState(() => {
     const d = new Date();
@@ -421,7 +486,7 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
     setErr(null);
     try {
       await adminApi.grant(userId, { planKey, endsOn: noEnd ? null : endsOn, note: note.trim() || null, sendEmail });
-      onDone(`${PLAN_LABEL[planKey]} given${noEnd ? " with no end date" : ` until ${fmtDay(endsOn)}`}.`);
+      onDone(`${planName} given${noEnd ? " with no end date" : ` until ${fmtDay(endsOn)}`}.`);
       onClose();
     } catch (e: any) {
       setErr(e?.message || "That didn't work.");
@@ -440,12 +505,15 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
             value={planKey}
             onChange={setPlanKey}
             className="mt-1 w-full text-sm"
-            options={GRANTABLE.map((k) => ({
-              value: k,
-              label: k === "FREELANCER_PRO" || k === "FREELANCER_ELITE" ? PLAN_LABEL[k] : `${PLAN_LABEL[k]} (coming soon)`,
-            }))}
+            options={[
+              ...GRANTABLE.map((k) => ({
+                value: k as string,
+                label: ON_SALE.includes(k) ? PLAN_LABEL[k] : `${PLAN_LABEL[k]} (coming soon)`,
+              })),
+              ...added.map((p) => ({ value: p.key, label: `${p.name} (works like ${p.base}${p.soon ? ", coming soon" : ""})` })),
+            ]}
           />
-          {planKey !== "FREELANCER_PRO" && planKey !== "FREELANCER_ELITE" && (
+          {comingSoon && (
             <span className="mt-1 block text-[11px] text-muted-foreground">
               Not on sale yet: they get its limits early. To try features still in testing, use Make test user.
             </span>
@@ -472,6 +540,261 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
           <Btn type="submit" tone="primary" busy={busy}>Give plan</Btn>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/**
+ * END A PAID PLAN NOW, with or without a refund (Stripe or Razorpay). The
+ * subscription is cancelled first, the account moves to Free, then any refund
+ * is sent - so a refund that fails still leaves the plan ended, and says so.
+ */
+function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose: () => void; onDone: (m: string) => void }) {
+  const by = sub.source === "RAZORPAY" ? "Razorpay" : "Stripe";
+  const [payment, setPayment] = useState<LastPayment | null | undefined>(undefined);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [mode, setMode] = useState<"NONE" | "FULL" | "PART">("NONE");
+  const [part, setPart] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+
+  const load = () => {
+    setLoadErr(null);
+    setPayment(undefined);
+    adminApi.lastPayment(sub.userId).then(setPayment, (e: any) => {
+      setPayment(null);
+      setLoadErr(e?.message || `${by} didn't answer.`);
+    });
+  };
+  useEffect(load, [sub.userId]);
+
+  const refundable = payment ? Math.max(0, payment.amountPaid - payment.alreadyRefunded) : 0;
+  const cur = payment?.currency || sub.currency;
+  const partMinor = Math.round(parseFloat(part.replace(/,/g, "")) * 100);
+  const partOk = Number.isFinite(partMinor) && partMinor > 0 && partMinor <= refundable;
+  const canRefund = !!payment && refundable > 0;
+  const refundNow = mode === "FULL" ? refundable : mode === "PART" ? (partOk ? partMinor : 0) : 0;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mode === "PART" && !partOk) {
+      setErr(`Enter an amount above 0 and up to ${money(refundable, cur)}.`);
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await adminApi.endPaidNow(sub.userId, {
+        refund: mode,
+        amount: mode === "PART" ? partMinor : null,
+        note: note.trim() || null,
+      });
+      if (r.refundProblem) {
+        onDone(r.refundProblem);
+      } else if (r.refund) {
+        onDone(`Plan ended and ${money(r.refund.amount, r.refund.currency)} refunded. They're on Free now.`);
+      } else {
+        onDone("Plan ended. They're on Free now; nothing was refunded.");
+      }
+      onClose();
+    } catch (e: any) {
+      setErr(e?.message || "That didn't work.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const choice = (value: "NONE" | "FULL" | "PART", label: React.ReactNode, disabled = false) => (
+    <label className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${mode === value ? "border-primary bg-primary/5" : ""} ${disabled ? "opacity-50" : "cursor-pointer"}`}>
+      <input type="radio" name="refund" className="mt-0.5" checked={mode === value} disabled={disabled} onChange={() => setMode(value)} />
+      <span className="min-w-0">{label}</span>
+    </label>
+  );
+
+  return (
+    <Dialog title="End their paid plan now" onClose={busy ? () => {} : onClose}>
+      <form onSubmit={submit} className="space-y-4 text-sm">
+        <p className="text-muted-foreground">
+          {sub.planName} through {by} stops <b>today</b>: no more charges, they move to <b>Free</b> straight away and get
+          the "plan ended" email. To let them keep it until {fmtDay(sub.currentPeriodEnd)} instead, use Cancel at period end.
+        </p>
+
+        <div className="rounded-lg border bg-muted/30 px-3 py-2">
+          <div className="text-xs font-medium text-muted-foreground">Last payment</div>
+          {payment === undefined && !loadErr && <div className="mt-1 text-muted-foreground">Asking {by}…</div>}
+          {loadErr && <div className="mt-1"><ErrorBox message={loadErr} onRetry={load} /></div>}
+          {payment === null && !loadErr && <div className="mt-1">None found on this subscription: there's nothing to refund here.</div>}
+          {payment && (
+            <div className="mt-1 break-words">
+              {money(payment.amountPaid, payment.currency)}
+              {payment.paidAt ? ` on ${fmtDay(payment.paidAt)}` : ""}
+              {payment.alreadyRefunded > 0 && ` · ${money(payment.alreadyRefunded, payment.currency)} already refunded`}
+              <span className="block font-mono text-[11px] text-muted-foreground">{payment.reference}</span>
+            </div>
+          )}
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-xs font-medium text-muted-foreground">Refund</legend>
+          {choice("NONE", "No refund")}
+          {choice("FULL", <>All of it{canRefund && <> — <b>{money(refundable, cur)}</b></>}</>, !canRefund)}
+          {choice("PART", "Part of it", !canRefund)}
+          {mode === "PART" && (
+            <div className="pl-6">
+              <input
+                className={inputCls}
+                inputMode="decimal"
+                value={part}
+                onChange={(e) => setPart(e.target.value)}
+                placeholder={`Up to ${(refundable / 100).toFixed(2)} ${cur || ""}`}
+                aria-label="Amount to refund"
+              />
+            </div>
+          )}
+          {mode !== "NONE" && (
+            <p className="text-[11px] text-muted-foreground">
+              Goes back to the {by === "Razorpay" ? "card, UPI or bank account" : "card"} they paid with, from your {by} balance:{" "}
+              {by === "Razorpay" ? "usually 5–7 working days" : "usually 5–10 days"}. One refund per payment from here; any
+              further refund is made in the {by} dashboard.
+            </p>
+          )}
+        </fieldset>
+
+        <label className="block">
+          <span className="text-xs font-medium text-muted-foreground">Why (only admins see it)</span>
+          <input className={`${inputCls} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Asked for a refund on day 2" maxLength={300} />
+        </label>
+
+        <label className="flex items-start gap-2 text-xs">
+          <input type="checkbox" className="mt-0.5" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+          <span>
+            I understand this can't be undone: their {by} subscription is cancelled
+            {refundNow > 0 ? <> and <b>{money(refundNow, cur)}</b> is refunded</> : ""}.
+          </span>
+        </label>
+
+        {err && <ErrorBox message={err} />}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Btn type="button" onClick={onClose} disabled={busy}>Keep the plan</Btn>
+          <Btn type="submit" tone="danger" busy={busy} disabled={!sure || (mode === "PART" && !partOk) || payment === undefined}>
+            {refundNow > 0 ? `End now and refund ${money(refundNow, cur)}` : "End now"}
+          </Btn>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * Deleting an account for good. Shows what goes and what stays first; the
+ * admin types the account's email to confirm. An account still paying, or an
+ * admin account, can't be deleted here (the server says why).
+ */
+function DeleteAccountDialog({ userId, onClose, onDeleted }: { userId: string; onClose: () => void; onDeleted: (m: string) => void }) {
+  const [preview, setPreview] = useState<DeletionPreview | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = () => {
+    setLoadErr(null);
+    setPreview(null);
+    adminApi.deletionPreview(userId).then(setPreview, (e: any) => setLoadErr(e?.message || "That didn't load."));
+  };
+  useEffect(load, [userId]);
+
+  const email = preview?.email || "";
+  const matches = !!email && typed.trim().toLowerCase() === email.trim().toLowerCase();
+  const items = (preview?.willRemove || []).filter((i) => i.count > 0);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!preview?.canDelete || !matches) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await adminApi.deleteAccount(userId, typed.trim());
+      onDeleted(
+        r.filesToRemove > 0
+          ? `Account deleted. ${num(r.filesToRemove)} stored files are being removed in the background.`
+          : "Account deleted.",
+      );
+    } catch (e: any) {
+      setErr(e?.message || "That didn't work.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title="Delete this account for good" onClose={busy ? () => {} : onClose}>
+      {!preview && !loadErr && <Loading label="Checking what's theirs…" />}
+      {loadErr && <ErrorBox message={loadErr} onRetry={load} />}
+      {preview && (
+        <form onSubmit={submit} className="space-y-4 text-sm">
+          <p className="break-words text-muted-foreground">
+            <b className="text-foreground">{preview.name || email}</b>
+            {preview.name && email ? <> ({email})</> : null}
+            {" · "}
+            {preview.planName}
+          </p>
+
+          {!preview.canDelete ? (
+            <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-200">
+              {preview.blockedBecause}
+            </div>
+          ) : (
+            <>
+              <div>
+                <h3 className="text-xs font-medium text-muted-foreground">Deleted</h3>
+                <ul className="mt-1 divide-y rounded-lg border" aria-label="What is deleted">
+                  {items.map((i) => (
+                    <li key={i.key} className="flex items-baseline justify-between gap-3 px-3 py-1.5">
+                      <span className="min-w-0">{i.label}</span>
+                      <span className="shrink-0 tabular-nums">{num(i.count)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Mailboxes are disconnected first. If one can't be disconnected, nothing is deleted and you can try again.
+                </p>
+              </div>
+              <div>
+                <h3 className="text-xs font-medium text-muted-foreground">Kept</h3>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+                  {preview.kept.map((k) => <li key={k}>{k}</li>)}
+                </ul>
+              </div>
+              <label className="block">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Type their email to confirm: <span className="break-all font-mono text-foreground">{email}</span>
+                </span>
+                <input
+                  className={`${inputCls} mt-1`}
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  aria-label="Their email"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={busy}
+                />
+              </label>
+            </>
+          )}
+
+          {err && <ErrorBox message={err} />}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Btn type="button" onClick={onClose} disabled={busy}>{preview.canDelete ? "Keep the account" : "Go back"}</Btn>
+            {preview.canDelete && (
+              <Btn type="submit" tone="danger" busy={busy} disabled={!matches}>
+                Delete for good
+              </Btn>
+            )}
+          </div>
+        </form>
+      )}
     </Dialog>
   );
 }

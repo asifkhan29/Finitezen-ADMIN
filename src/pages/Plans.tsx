@@ -1,8 +1,16 @@
 import { useState } from "react";
-import { ChevronDown, Pencil, Users as UsersIcon } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Trash2, Users as UsersIcon } from "lucide-react";
 import { Pill } from "@/components/admin/primitives";
-import { adminApi, PLAN_LABEL, PlanView, RegionalPrice } from "@/components/admin/api/adminApi";
-import { Btn, Confirm, Dialog, ErrorBox, inputCls, Loading, money, num, PageTitle, useLoad, useToast } from "@/components/admin/kit";
+import {
+  adminApi,
+  GRANTABLE,
+  newPlanKeyProblem,
+  PLAN_LABEL,
+  planKeyFromName,
+  PlanView,
+  RegionalPrice,
+} from "@/components/admin/api/adminApi";
+import { Btn, Confirm, Dialog, ErrorBox, inputCls, Loading, money, num, PageTitle, Select, useLoad, useToast } from "@/components/admin/kit";
 
 /**
  * Country prices: people in these countries see and pay their own price; everyone
@@ -19,6 +27,8 @@ const COUNTRIES: { code: string; label: string; currency: string }[] = [
   { code: "SA", label: "Saudi Arabia", currency: "sar" },
 ];
 const SUGGESTED: Record<string, Record<string, string>> = {
+  // Lite (December 2026): saving and searching CVs only; ₹599 was the owner's choice of ₹499-599.
+  LITE: { US: "12", IN: "599", SA: "39" },
   FREELANCER_PRO: { US: "39", IN: "1999", SA: "129" },
   FREELANCER_ELITE: { US: "79", IN: "4999", SA: "249" },
   AGENCY_PRO: { US: "149", IN: "8999", SA: "449" },
@@ -27,33 +37,44 @@ const SUGGESTED: Record<string, Record<string, string>> = {
 /** What a country's price comes with, when it isn't the plan's own limits. */
 const COUNTRY_NOTE: Record<string, Record<string, string>> = {
   FREELANCER_PRO: {
-    IN: "Freelancer Pro in India comes with India limits: 1,600 CVs a month; 16 AI searches, 16 emails and 40 ANIE messages a day; 4 AI interviews, 160 agent emails and 8 agent interviews a month.",
+    IN: "Solo Pro in India comes with India limits: 1,600 CVs a month; 16 AI searches, 16 emails and 40 ANIE messages a day; 4 AI interviews, 160 agent emails and 8 agent interviews a month.",
   },
 };
 
 /**
  * The plans: what they cost, whether they're on sale, and their limits (limits are set in code).
- * Free, Freelancer Pro and Freelancer Elite are sold; Agency Pro, Agency Elite and Company are
- * coming soon: named, priced and given by an admin, but the server won't put them on sale yet.
+ * Free, Solo Pro and Solo Elite are sold; Agency Pro, Agency Elite and Company are coming soon:
+ * named, priced and given by an admin, but the server won't put them on sale yet.
+ *
+ * ADDED PLANS (Dec 2026): "Add a plan" makes a new plan with its own key, name and prices
+ * that works like a built-in paid plan (its limits). It starts off sale; Edit gives it its
+ * prices, then Put on sale. It can be deleted only while nobody has, had or paid for it and
+ * it was never on sale - otherwise it stays, off sale, and the card says why.
  */
 export function Plans() {
   const { data, error, loading, reload, setData } = useLoad(() => adminApi.plans(), []);
   const [editing, setEditing] = useState<PlanView | null>(null);
   const [saleFor, setSaleFor] = useState<PlanView | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [deleteFor, setDeleteFor] = useState<PlanView | null>(null);
   const toast = useToast();
 
   const replace = (p: PlanView) => setData((all) => (all || []).map((x) => (x.planKey === p.planKey ? p : x)));
 
   return (
     <div className="space-y-4">
-      <PageTitle title="Plans" sub="Names, prices and whether each plan can be bought. Limits are set in code and shown here to read." />
+      <PageTitle title="Plans" sub="Names, prices and whether each plan can be bought. Limits are set in code and shown here to read.">
+        <Btn tone="primary" onClick={() => setAdding(true)}>
+          <Plus className="h-3.5 w-3.5" /> Add a plan
+        </Btn>
+      </PageTitle>
       {error && <ErrorBox message={error} onRetry={reload} />}
       {loading && !data ? (
         <Loading label="Loading plans…" />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {(data || []).map((p) => (
-            <PlanCard key={p.planKey} p={p} onEdit={() => setEditing(p)} onSale={() => setSaleFor(p)} />
+            <PlanCard key={p.planKey} p={p} onEdit={() => setEditing(p)} onSale={() => setSaleFor(p)} onDelete={() => setDeleteFor(p)} />
           ))}
         </div>
       )}
@@ -87,12 +108,141 @@ export function Plans() {
           onClose={() => setSaleFor(null)}
         />
       )}
+      {adding && (
+        <AddPlan
+          taken={(data || []).map((p) => p.name || "")}
+          onClose={() => setAdding(false)}
+          onAdded={(p) => {
+            reload();
+            toast.show(`${p.name} added, off sale. Give it its prices, then put it on sale.`);
+            setEditing(p);
+          }}
+        />
+      )}
+      {deleteFor && (
+        <Confirm
+          title={`Delete ${deleteFor.name}?`}
+          body={
+            <>
+              Nobody has it or had it, nobody paid for it, and it was never on sale, so nobody is affected.
+              It's removed for good; you can add a plan with the same key again later.
+            </>
+          }
+          confirmLabel="Delete plan"
+          danger
+          onConfirm={() =>
+            adminApi.deletePlan(deleteFor.planKey).then(() => {
+              setData((all) => (all || []).filter((x) => x.planKey !== deleteFor.planKey));
+              toast.show(`${deleteFor.name} deleted.`);
+            })
+          }
+          onClose={() => setDeleteFor(null)}
+        />
+      )}
       {toast.node}
     </div>
   );
 }
 
-function PlanCard({ p, onEdit, onSale }: { p: PlanView; onEdit: () => void; onSale: () => void }) {
+/** The plans a new plan can work like: the built-in paid plans (not Free, not the test user). */
+const BASES = GRANTABLE.map((k) => ({
+  value: k,
+  label: k === "LITE" || k === "FREELANCER_PRO" || k === "FREELANCER_ELITE" ? `${PLAN_LABEL[k]}` : `${PLAN_LABEL[k]} (coming soon: can't go on sale yet)`,
+}));
+
+/** A new plan: its name and key, and which built-in plan's limits it has. */
+function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => void; onAdded: (p: PlanView) => void }) {
+  const [name, setName] = useState("");
+  const [key, setKey] = useState("");
+  const [keyTouched, setKeyTouched] = useState(false);
+  const [base, setBase] = useState<string>("FREELANCER_PRO");
+  const [subtitle, setSubtitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const shownKey = keyTouched ? key : planKeyFromName(name);
+  const keyProblem = shownKey ? newPlanKeyProblem(shownKey) : null;
+  // The plans' names now, and the built-in plans' own names (the server refuses those too).
+  const nameTaken =
+    name.trim() !== "" &&
+    [...taken, ...Object.values(PLAN_LABEL)].some((t) => !!t && t.trim().toLowerCase() === name.trim().toLowerCase());
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return setErr("Give the plan a name.");
+    if (nameTaken) return setErr(`Another plan is already called "${name.trim()}". Give this one its own name.`);
+    if (!shownKey || keyProblem) return setErr(keyProblem || "Give the plan a key.");
+    setBusy(true);
+    setErr(null);
+    try {
+      const p = await adminApi.createPlan({
+        planKey: shownKey,
+        baseTier: base,
+        name: name.trim(),
+        subtitle: subtitle.trim() || null,
+        description: description.trim() || null,
+      });
+      onAdded(p);
+      onClose();
+    } catch (e: any) {
+      setErr(e?.message || "That plan wasn't added.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title="Add a plan" onClose={busy ? () => {} : onClose} wide>
+      <form onSubmit={submit} className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+        <p className="text-xs text-muted-foreground sm:col-span-2">
+          A new plan works like one of the plans below: it has that plan&apos;s limits, set in code. It gets its own
+          name and prices, and starts off sale. Next you give it its prices, then put it on sale.
+        </p>
+        <Field label="Name" hint={nameTaken ? "Another plan already has this name." : "What customers see, e.g. Solo Pro Yearly."}>
+          <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required autoFocus aria-label="Plan name" />
+        </Field>
+        <Field
+          label="Key"
+          hint={keyProblem || "Used in payments and reports; can't be changed later. Made from the name."}
+        >
+          <input
+            className={`${inputCls} font-mono uppercase`}
+            value={shownKey}
+            onChange={(e) => {
+              setKeyTouched(true);
+              setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 40));
+            }}
+            maxLength={40}
+            aria-invalid={!!keyProblem}
+            aria-label="Plan key"
+            placeholder="SOLO_PRO_YEARLY"
+          />
+        </Field>
+        <label className="block min-w-0 sm:col-span-2">
+          <span className="text-xs font-medium text-muted-foreground">Works like (its limits)</span>
+          <Select label="Works like" value={base} onChange={setBase} options={BASES} className="mt-1 w-full text-sm" />
+          <span className="mt-1 block text-[11px] text-muted-foreground">
+            The same CVs, searches, mailboxes and autopilot as that plan. Plans coming soon can be added and given, but not sold yet.
+          </span>
+        </label>
+        <Field label="Short line under the name (optional)">
+          <input className={inputCls} value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={80} aria-label="Short line" />
+        </Field>
+        <Field label="Description (optional)">
+          <input className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} aria-label="Description" />
+        </Field>
+        {err && <div className="sm:col-span-2"><ErrorBox message={err} /></div>}
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <Btn type="button" onClick={onClose} disabled={busy}>Cancel</Btn>
+          <Btn type="submit" tone="primary" busy={busy}>Add plan</Btn>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => void; onSale: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const free = p.planKey === "FREE";
   return (
@@ -103,10 +253,18 @@ function PlanCard({ p, onEdit, onSale }: { p: PlanView; onEdit: () => void; onSa
             <h2 className="text-base font-semibold">{p.name || PLAN_LABEL[p.planKey]}</h2>
             {p.recommended && <Pill tone="info">Recommended</Pill>}
             {p.comingSoon && <Pill tone="warn">Coming soon</Pill>}
+            {p.added && <Pill tone="muted">Added</Pill>}
           </div>
           {p.subtitle && <p className="text-xs text-muted-foreground">{p.subtitle}</p>}
+          {p.added && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Works like {p.baseName || PLAN_LABEL[p.baseTier || ""] || p.baseTier} · <span className="font-mono">{p.planKey}</span>
+            </p>
+          )}
         </div>
-        {p.onSale ? <Pill tone="ok">On sale</Pill> : !p.exists ? <Pill tone="muted">Not set up</Pill> : <Pill tone={p.comingSoon ? "muted" : "warn"}>Not on sale</Pill>}
+        <span className="shrink-0 whitespace-nowrap">
+          {p.onSale ? <Pill tone="ok">On sale</Pill> : !p.exists ? <Pill tone="muted">Not set up</Pill> : <Pill tone={p.comingSoon ? "muted" : "warn"}>Not on sale</Pill>}
+        </span>
       </div>
 
       <div className="mt-3 text-2xl font-semibold tabular-nums">
@@ -154,7 +312,13 @@ function PlanCard({ p, onEdit, onSale }: { p: PlanView; onEdit: () => void; onSa
         {!free && (p.exists || p.active) && !(p.comingSoon && !p.active) && (
           <Btn tone={p.active ? "danger" : "primary"} onClick={onSale}>{p.active ? "Take off sale" : "Put on sale"}</Btn>
         )}
+        {p.added && p.deletable && (
+          <Btn tone="danger" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Btn>
+        )}
       </div>
+      {p.added && !p.deletable && p.notDeletableBecause && (
+        <p className="mt-2 text-[11px] text-muted-foreground">Can&apos;t be deleted: {p.notDeletableBecause}</p>
+      )}
       {p.comingSoon && !p.active && (
         <p className="mt-2 text-[11px] text-muted-foreground">Coming soon: you can name and price it, or give it to someone, but it can't go on sale until it opens.</p>
       )}

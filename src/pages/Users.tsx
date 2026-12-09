@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { CountryPill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
 import { adminApi, PLAN_FILTERS, PLAN_LABEL, planCodeOf } from "@/components/admin/api/adminApi";
 import { adminHrApi } from "@/components/admin/api/adminHrService";
-import { Empty, ErrorBox, fmtDay, fromNow, Loading, num, PageTitle, PlanPill, Select, SourcePill, StatusDot, useLoad } from "@/components/admin/kit";
+import { Empty, ErrorBox, fmtDay, fromNow, Loading, num, PageTitle, PlanPill, Select, SourcePill, StatusDot, useLoad, useToast } from "@/components/admin/kit";
 
 /** Everyone who has an account: plan, how they signed up, last sign-in, suspended or not. */
 export function Users() {
@@ -11,6 +11,18 @@ export function Users() {
   const [days, setDays] = useState("0");
   const [plan, setPlan] = useState("All");
   const [state, setState] = useState("All");
+  const toast = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // A message from the page that sent us here (e.g. "Account deleted."), shown once.
+  const notice = (location.state as { notice?: unknown } | null)?.notice;
+  useEffect(() => {
+    if (typeof notice !== "string" || !notice) return;
+    toast.show(notice);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice]);
 
   const { data, error, loading, reload } = useLoad(async () => {
     const [regs, hr] = await Promise.all([
@@ -128,6 +140,7 @@ export function Users() {
           </div>
         )}
       </Section>
+      {toast.node}
     </div>
   );
 }
