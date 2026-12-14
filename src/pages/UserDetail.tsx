@@ -4,6 +4,7 @@ import { Ban, CalendarClock, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2,
 import { CountryPill, Pill, Section, Stat, Td, Th } from "@/components/admin/primitives";
 import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
+import { UserCredits } from "@/components/admin/UserCredits";
 import {
   Btn, Confirm, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, Loading, money, num, PlanPill, Select,
   SourcePill, StatusDot, UsageBar, useLoad, useToast, words,
@@ -89,6 +90,9 @@ export function UserDetail() {
           </div>
         </div>
       </Section>
+
+      {/* credits: balance, give, remove, refund */}
+      <UserCredits userId={a.userId} />
 
       {/* usage */}
       <Section title="What they've used" action={<span className="text-[11px] text-muted-foreground">against their plan's limits</span>}>

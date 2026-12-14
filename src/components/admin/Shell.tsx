@@ -2,7 +2,7 @@ import { Suspense, useState } from "react";
 import { Loading } from "./kit";
 import {
   LayoutDashboard, Users, FileText, Mail, MessageSquare, CreditCard, Gauge,
-  LogOut, Moon, Sun, Menu, X, LogIn, Layers, BadgeCheck, Bot, LifeBuoy,
+  LogOut, Moon, Sun, Menu, X, LogIn, Layers, BadgeCheck, Bot, LifeBuoy, ToggleRight, Receipt, SlidersHorizontal, Coins,
 } from "lucide-react";
 // Import from react-router-dom
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -29,8 +29,11 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Plans & money",
     items: [
       { to: "/plans", label: "Plans", icon: Layers },
+      { to: "/credits", label: "Credits", icon: Coins },
+      { to: "/plan-limits", label: "Plan limits", icon: SlidersHorizontal },
       { to: "/subscriptions", label: "Subscriptions", icon: BadgeCheck },
       { to: "/payments", label: "Payments", icon: CreditCard },
+      { to: "/spend", label: "Spend", icon: Receipt },
     ],
   },
   {
@@ -40,6 +43,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/activity", label: "Resumes & emails", icon: FileText },
       { to: "/nylas", label: "Mailboxes", icon: Mail },
       { to: "/limits", label: "Usage", icon: Gauge },
+      { to: "/features", label: "Features", icon: ToggleRight },
     ],
   },
 ];

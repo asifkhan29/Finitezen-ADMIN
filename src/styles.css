@@ -100,6 +100,11 @@
   --gradient-surface: linear-gradient(180deg, oklch(0.99 0.006 260), oklch(0.97 0.012 270));
   --shadow-card: 0 1px 2px oklch(0.2 0.04 265 / 0.04), 0 8px 24px -12px oklch(0.2 0.04 265 / 0.08);
   --shadow-glow: 0 10px 40px -10px oklch(0.55 0.22 277 / 0.35);
+
+  /* Spend chart series (AI, search, voice): checked for colour blindness and contrast. */
+  --spend-ai: #257de0;
+  --spend-search: #f47230;
+  --spend-voice: #00b894;
 }
 
 .dark {
@@ -135,6 +140,10 @@
   --gradient-surface: linear-gradient(180deg, oklch(0.17 0.03 265), oklch(0.15 0.025 265));
   --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px -12px oklch(0 0 0 / 0.5);
   --shadow-glow: 0 10px 40px -10px oklch(0.65 0.22 280 / 0.45);
+
+  --spend-ai: #338ced;
+  --spend-search: #e76624;
+  --spend-voice: #00a888;
 }
 
 

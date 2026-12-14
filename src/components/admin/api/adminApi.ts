@@ -484,6 +484,179 @@ export interface PaymentSettingsView {
   }[];
 }
 
+/** OPEN: every plan from minPlan up. TESTING: test users only. CLOSED: nobody, test users included. */
+export type FeatureStage = "OPEN" | "TESTING" | "CLOSED";
+
+/** One feature an admin can switch (Features page). */
+export interface FeatureLine {
+  /** GLOBAL_SEARCH, LINKEDIN_CHECK, DEEP_MAIL_SCAN */
+  key: string;
+  label: string;
+  /** What it is and what switching it changes. */
+  about: string;
+  /** The first plan that has it when it is open: "ROLE_NORMAL_HR" = every plan. */
+  minPlan: string;
+  minPlanName: string;
+  stage: FeatureStage;
+  /** The stage written in the code, used until an admin chooses another. */
+  defaultStage: FeatureStage;
+  /** An admin chose the stage (false = the default). */
+  changed: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface FeaturesView {
+  features: FeatureLine[];
+  /** How many accounts are test users now. */
+  testUsers: number;
+}
+
+/**
+ * One kind of account with its own limits: the eight plans, plus FREE_AFTER_TRIAL
+ * (Free once its first month is over) and FREELANCER_PRO_IN (Solo Pro at the
+ * India price), which set some numbers themselves and follow their plan for the rest.
+ */
+export interface PlanLimitVersion {
+  /** FREE, FREE_AFTER_TRIAL, LITE, FREELANCER_PRO, FREELANCER_PRO_IN ... TEST */
+  key: string;
+  label: string;
+  tier: string;
+  /** The plan it follows for the limits it doesn't set itself; null for a plan. */
+  follows: string | null;
+  followsLabel: string | null;
+  /** How many of its limits an admin has set. */
+  changed: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+/** One limit for one kind of account. */
+export interface PlanLimitCell {
+  version: string;
+  /** The number in use now. */
+  value: number;
+  /** The number written in the code. */
+  codeDefault: number;
+  /** An admin set it. */
+  changed: boolean;
+  /** false: this version follows its plan for this limit - change it there. */
+  own: boolean;
+}
+
+export interface PlanLimitLine {
+  /** RESUME_SAVES, JOB_EMAILS ... */
+  key: string;
+  label: string;
+  group: "Recruiter" | "Hiring agent";
+  /** "a month", "a day", "per role", or "" */
+  per: string;
+  min: number;
+  max: number;
+  cells: PlanLimitCell[];
+}
+
+export interface PlanLimitsView {
+  versions: PlanLimitVersion[];
+  limits: PlanLimitLine[];
+}
+
+/** One service over the period (AI, EMBEDDING, SERPER, EXA, DEEPGRAM). */
+export interface SpendService {
+  service: string;
+  label: string;
+  /** What units counts: "searches", "texts", "seconds", "characters"; null for AI (tokens). */
+  unit: string | null;
+  calls: number;
+  units: number;
+  inTokens: number;
+  outTokens: number;
+  costUsd: number;
+}
+
+/** One day's cost by kind. AI includes embeddings; search is Serper and Exa; voice is Deepgram. */
+export interface SpendDayLine {
+  day: string;
+  aiUsd: number;
+  searchUsd: number;
+  voiceUsd: number;
+  totalUsd: number;
+}
+
+/** AI by what it was for: the model tier and the first line of its prompt. */
+export interface SpendPurpose {
+  item: string;
+  calls: number;
+  inTokens: number;
+  outTokens: number;
+  costUsd: number;
+}
+
+/** One account's spend. userId null: spend with no account behind it (background work). */
+export interface SpendUser {
+  userId: string | null;
+  email: string | null;
+  username: string | null;
+  plan: string | null;
+  aiCalls: number;
+  inTokens: number;
+  outTokens: number;
+  aiUsd: number;
+  searchUsd: number;
+  voiceUsd: number;
+  searches: number;
+  /** Mailboxes connected now, and a month of Nylas for them. */
+  mailboxes: number;
+  nylasUsdMonth: number;
+  totalUsd: number;
+}
+
+export interface SpendPrices {
+  aiInPerMillion: number;
+  aiOutPerMillion: number;
+  serperPerSearch: number;
+  embeddingPerMillionTokens: number;
+  deepgramSttPerMinute: number;
+  deepgramTtsPerThousandChars: number;
+  nylasPerMailboxMonth: number;
+}
+
+/** What the app spent (Spend page). Every figure is an estimate at the prices shown; the invoices are the bill. */
+export interface SpendView {
+  days: number;
+  from: string;
+  to: string;
+  /** The first day anything was counted; null when nothing has been yet. */
+  since: string | null;
+  totals: {
+    totalUsd: number;
+    aiUsd: number;
+    embeddingUsd: number;
+    searchUsd: number;
+    voiceUsd: number;
+    aiCalls: number;
+    inTokens: number;
+    outTokens: number;
+    searches: number;
+  };
+  services: SpendService[];
+  /** Every day of the period, oldest first. */
+  byDay: SpendDayLine[];
+  /** The 25 costliest. */
+  aiByPurpose: SpendPurpose[];
+  /** The 50 costliest accounts. */
+  byUser: SpendUser[];
+  noAccount: SpendUser;
+  /** How many accounts spent anything in the period. */
+  accounts: number;
+  nylas: { mailboxes: number; perMailboxMonth: number; monthUsd: number };
+  /** "2026-12": the calendar month so far, without Nylas; the estimate adds a month of Nylas. */
+  month: string;
+  thisMonthUsd: number;
+  monthEstimateUsd: number;
+  prices: SpendPrices;
+}
+
 // ── calls ──────────────────────────────────────────────────────────────
 
 const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
@@ -505,6 +678,20 @@ export const adminApi = {
   paymentSettings: () => request<PaymentSettingsView>("/api/admin/payment-settings"),
   setPaymentSettings: (change: { razorpayOn?: boolean; stripeOn?: boolean }) =>
     request<PaymentSettingsView>("/api/admin/payment-settings", { method: "PUT", ...json(change) }),
+
+  // features: open, test users only, or closed - applies within ten seconds, no deploy
+  features: () => request<FeaturesView>("/api/admin/features"),
+  setFeature: (key: string, stage: FeatureStage) =>
+    request<FeaturesView>(`/api/admin/features/${encodeURIComponent(key)}`, { method: "PUT", ...json({ stage }) }),
+
+  // plan limits: every plan's numbers, hiring agent included - applies within ten seconds, no deploy
+  planLimits: () => request<PlanLimitsView>("/api/admin/plan-limits"),
+  /** A number sets the limit; null puts it back to the code's. One bad number saves nothing. */
+  setPlanLimits: (version: string, values: Record<string, number | null>) =>
+    request<PlanLimitsView>(`/api/admin/plan-limits/${encodeURIComponent(version)}`, { method: "PUT", ...json({ values }) }),
+
+  // spend: AI tokens, searches, interview voice and mailboxes - estimates at the prices shown
+  spend: (days: number) => request<SpendView>(`/api/admin/spend?days=${days}`),
 
   // subscriptions
   subscriptions: (f: { q?: string; plan?: string; source?: string }) =>
