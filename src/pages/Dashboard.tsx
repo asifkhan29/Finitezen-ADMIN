@@ -13,15 +13,15 @@ type Metrics = DashboardMetricsResponse & {
   usersByPlan?: Record<string, number>;
 };
 
-/** Since December 2026. The coming-soon plans and test users show only when someone is on them. */
+/** The pricing sheet's plans always; test users and the retired plans only when someone is on them. */
 const PLAN_BARS: { key: string; label: string; dot: string; always?: boolean }[] = [
   { key: "TEST", label: "Test users", dot: "bg-amber-500" },
-  { key: "COMPANY", label: "Company", dot: "bg-rose-500" },
-  { key: "AGENCY_ELITE", label: "Agency Elite", dot: "bg-fuchsia-500" },
-  { key: "AGENCY_PRO", label: "Agency Pro", dot: "bg-violet-500" },
-  { key: "FREELANCER_ELITE", label: "Solo Elite", dot: "bg-emerald-500", always: true },
-  { key: "FREELANCER_PRO", label: "Solo Pro", dot: "bg-sky-500", always: true },
-  { key: "LITE", label: "Lite", dot: "bg-teal-500", always: true },
+  { key: "COMPANY", label: "Company (retired)", dot: "bg-rose-500" },
+  { key: "AGENCY_ELITE", label: "Agency Elite (retired)", dot: "bg-fuchsia-500" },
+  { key: "LITE", label: "Lite (retired)", dot: "bg-teal-500" },
+  { key: "AGENCY_PRO", label: "Agency", dot: "bg-violet-500", always: true },
+  { key: "FREELANCER_ELITE", label: "Growth", dot: "bg-emerald-500", always: true },
+  { key: "FREELANCER_PRO", label: "Starter", dot: "bg-sky-500", always: true },
   { key: "FREE", label: "Free", dot: "bg-slate-400", always: true },
 ];
 
@@ -40,9 +40,9 @@ export function Dashboard() {
       : [
           // An older server: its four counts, under today's names (Team became Agency Elite, and so on).
           { label: "Agency Elite", count: m.teamUsers ?? 0, dot: "bg-fuchsia-500" },
-          { label: "Agency Pro", count: m.eliteUsers, dot: "bg-violet-500" },
-          { label: "Solo Elite", count: m.proUsers, dot: "bg-emerald-500" },
-          { label: "Solo Pro", count: m.freelancerUsers ?? 0, dot: "bg-sky-500" },
+          { label: "Agency", count: m.eliteUsers, dot: "bg-violet-500" },
+          { label: "Growth", count: m.proUsers, dot: "bg-emerald-500" },
+          { label: "Starter", count: m.freelancerUsers ?? 0, dot: "bg-sky-500" },
           { label: "Free", count: m.normalUsers, dot: "bg-slate-400" },
         ];
   const total = Math.max(1, m?.totalUsers || 0);

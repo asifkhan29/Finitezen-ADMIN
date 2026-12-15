@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, RefreshCw, X } from "lucide-react";
 import { Pill } from "./primitives";
 import { PLAN_LABEL, planCodeOf, SOURCE_LABEL } from "./api/adminApi";
+import { Dropdown } from "@/components/admin/Dropdown";
 
 /* Small shared pieces for the admin pages: loading, errors, dates, buttons,
    a confirm box and a dialog. Plain words everywhere. */
@@ -203,19 +204,13 @@ export function Select({
   className?: string;
 }) {
   return (
-    <select
+    <Dropdown
       aria-label={label}
-      title={label}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={`min-h-9 rounded-md border bg-background px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring ${className}`}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      options={options}
+      className={`inline-flex min-h-9 items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:ring-2 data-[state=open]:ring-ring ${className}`}
+    />
   );
 }
 

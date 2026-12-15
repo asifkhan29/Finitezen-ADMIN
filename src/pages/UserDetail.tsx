@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Ban, CalendarClock, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
 import { CountryPill, Pill, Section, Stat, Td, Th } from "@/components/admin/primitives";
-import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, SubscriptionRow } from "@/components/admin/api/adminApi";
+import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, RETIRED, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import { UserCredits } from "@/components/admin/UserCredits";
 import {
@@ -442,8 +442,8 @@ const tomorrow = () => {
   return d.toISOString().slice(0, 10);
 };
 
-/** The plans on sale today (SubscriptionTier.purchasable on the server): the Solo plans. */
-const ON_SALE: string[] = ["LITE", "FREELANCER_PRO", "FREELANCER_ELITE"];
+/** The plans on sale today (SubscriptionTier.purchasable on the server): the pricing sheet's. */
+const ON_SALE: string[] = ["FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO"];
 
 function GrantDialog({ userId, current, onClose, onDone }: { userId: string; current: SubscriptionRow | null; onClose: () => void; onDone: (m: string) => void }) {
   const [planKey, setPlanKey] = useState<string>(() => {
@@ -459,7 +459,8 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
       .then((all) => {
         if (!live) return;
         const mine = all
-          .filter((p) => p.added)
+          // Not one built on a retired plan: nobody new goes on those.
+          .filter((p) => p.added && !(RETIRED as string[]).includes(String(p.baseTier || "")))
           .map((p) => ({ key: String(p.planKey), name: p.name || String(p.planKey), base: p.baseName || PLAN_LABEL[p.baseTier || ""] || "", soon: !!p.comingSoon }));
         setAdded(mine);
         const now = String(current?.planKey || "").toUpperCase();

@@ -5,9 +5,10 @@ import { Loader2 } from "lucide-react";
 import { CountryFilter, CountryPill, Pill, SearchInput, Section, Th } from "@/components/admin/primitives";
 import { adminLimitsApi, AdminUserLimitDto } from "@/components/admin/api/adminLimitsService";
 import type { Country } from "@/mock/data";
+import { Dropdown } from "@/components/admin/Dropdown";
 
 // The server names plans "<Plan> HR" ("Free HR", "Freelancer Pro HR"...). "Normal HR" is Free too.
-const TIERS = ["Free", "Solo Pro", "Solo Elite", "Agency Pro", "Agency Elite", "Company", "Test user"] as const;
+const TIERS = ["Free", "Starter", "Growth", "Agency", "Lite", "Agency Elite", "Company", "Test user"] as const;
 const tierLabel = (r: string) => {
   const name = (r || "").replace(/ HR$/, "");
   return name === "Normal" || !name ? "Free" : name;
@@ -100,14 +101,15 @@ export function LimitsPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <SearchInput value={q} onChange={setQ} placeholder="Search by email or name" />
           <CountryFilter value={country} onChange={setCountry} />
-          <select
+          <Dropdown
+            aria-label="Filter by plan"
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as typeof roleFilter)}
-            className="rounded-md border bg-background px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="All">Every plan</option>
-            {TIERS.map((t) => <option key={t} value={t}>{t === "Test user" ? "Test users" : t}</option>)}
-          </select>
+            onChange={(v) => setRoleFilter(v as typeof roleFilter)}
+            options={[
+              { value: "All", label: "Every plan" },
+              ...TIERS.map((t) => ({ value: t, label: t === "Test user" ? "Test users" : t })),
+            ]}
+          />
         </div>
       </div>
 

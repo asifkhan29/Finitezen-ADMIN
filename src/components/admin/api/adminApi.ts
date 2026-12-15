@@ -68,15 +68,18 @@ const qs = (params: Record<string, string | number | boolean | null | undefined>
 // ── plans ──────────────────────────────────────────────────────────────
 
 /**
- * The plans since December 2026. Free, Lite, Solo Pro and Solo Elite (keys
- * LITE, FREELANCER_PRO and FREELANCER_ELITE) are on sale; the agency plans and Company are coming soon (they can be named,
- * priced and given, not sold). TEST is the test user: never sold or listed
- * as a plan, switched on per person (UserDetail).
+ * The plans since the pricing sheet (December 2026): Free Forever, Starter,
+ * Growth and Agency (keys FREE, FREELANCER_PRO, FREELANCER_ELITE, AGENCY_PRO).
+ * Lite, Agency Elite and Company are retired: not sold or given, listed only
+ * while someone is still on one, and removable on the Plans page. TEST is the
+ * test user: never sold or listed as a plan, switched on per person (UserDetail).
  */
 export type PlanKey = "FREE" | "LITE" | "FREELANCER_PRO" | "FREELANCER_ELITE" | "AGENCY_PRO" | "AGENCY_ELITE" | "COMPANY";
 export const PLAN_KEYS: PlanKey[] = ["FREE", "LITE", "FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
-/** What an admin can give: every paid plan. Free is "end their plan"; a test user has its own switch. */
-export const GRANTABLE: PlanKey[] = ["LITE", "FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO", "AGENCY_ELITE", "COMPANY"];
+/** What an admin can give: the sheet's paid plans. Free is "end their plan"; a test user has its own switch. */
+export const GRANTABLE: PlanKey[] = ["FREELANCER_PRO", "FREELANCER_ELITE", "AGENCY_PRO"];
+/** Dropped by the pricing sheet: never sold or given again; anyone on one keeps it until it ends. */
+export const RETIRED: PlanKey[] = ["LITE", "AGENCY_ELITE", "COMPANY"];
 
 /** Any spelling (today's key, the old key, the role) -> today's key. Unknown -> as given, upper case. */
 const PLAN_CODES: Record<string, string> = {
@@ -97,19 +100,25 @@ export function planCodeOf(key?: string | null): string {
 const NAMES: Record<string, string> = {
   FREE: "Free",
   LITE: "Lite",
-  FREELANCER_PRO: "Solo Pro",
-  FREELANCER_ELITE: "Solo Elite",
-  AGENCY_PRO: "Agency Pro",
+  // The pricing sheet's names (December 2026): Starter, Growth, Agency.
+  FREELANCER_PRO: "Starter",
+  FREELANCER_ELITE: "Growth",
+  AGENCY_PRO: "Agency",
   AGENCY_ELITE: "Agency Elite",
   COMPANY: "Company",
   TEST: "Test user",
 };
-/** A plan's name by any spelling of its key: PLAN_LABEL["PRO"] is "Solo Elite". */
+/** A plan's name by any spelling of its key: PLAN_LABEL["PRO"] is "Growth". */
 export const PLAN_LABEL: Record<string, string> = Object.fromEntries(
   Object.entries(PLAN_CODES).map(([k, code]) => [k, NAMES[code]]),
 );
-/** Plan pills and filters: the test user beside the plans. */
-export const PLAN_FILTERS: string[] = [...PLAN_KEYS, "TEST"];
+/** Plan pills and filters: the sheet's plans, the test user, then the retired plans (people may still be on one). */
+export const PLAN_FILTERS: string[] = [...PLAN_KEYS.filter((k) => !RETIRED.includes(k)), "TEST", ...RETIRED];
+/** A plan filter's label: "Test users", "Lite (retired)". */
+export function planFilterLabel(k: string): string {
+  if (k === "TEST") return "Test users";
+  return (RETIRED as string[]).includes(k) ? `${PLAN_LABEL[k]} (retired)` : PLAN_LABEL[k] || k;
+}
 
 export interface PlanView {
   /** A built-in plan's key, or the key of a plan an admin added ("SOLO_PRO_YEARLY"). */
@@ -138,11 +147,20 @@ export interface PlanView {
   added?: boolean;
   /** The built-in plan whose limits an added plan uses ("FREELANCER_PRO"); null for a built-in plan. */
   baseTier?: string | null;
-  /** That plan's name ("Solo Pro"). */
+  /** That plan's name ("Starter"). */
   baseName?: string | null;
-  /** An added plan nobody has, had or paid for, never on sale: it can be deleted. */
+  /**
+   * It can be removed now: an added plan nobody has, had or paid for, never on
+   * sale; or a retired plan off sale that nobody pays for (anyone on it through
+   * a grant or the launch month is moved to the plan you pick).
+   */
   deletable?: boolean;
-  /** Why an added plan can't be deleted now, in words; null when it can (or for a built-in plan). */
+  /** Lite, Agency Elite or Company: dropped by the pricing sheet. Optional: an older backend. */
+  retired?: boolean;
+  /** Billed yearly ("2 months free"): the year's amount and its Stripe price. Optional: an older backend. */
+  yearlyAmountCents?: number | null;
+  yearlyStripePriceId?: string | null;
+  /** Why it can't be removed now, in words; null when it can (or for Free, Starter, Growth and Agency). */
   notDeletableBecause?: string | null;
 }
 
@@ -189,6 +207,10 @@ export interface RegionalPrice {
   currency: string | null;
   /** India: the Razorpay plan ("plan_…") that charges this price monthly. Set = India pays through Razorpay. */
   razorpayPlanId?: string | null;
+  /** Billed yearly in this country: the year's amount, and the Stripe price / Razorpay plan that charge it. */
+  yearlyAmountCents?: number | null;
+  yearlyStripePriceId?: string | null;
+  yearlyRazorpayPlanId?: string | null;
 }
 
 export interface PlanUpdate {
@@ -204,6 +226,9 @@ export interface PlanUpdate {
   skipStripeCheck?: boolean | null;
   /** Replaces all country prices; {} removes them; leave out to keep them. */
   regionalPrices?: Record<string, RegionalPrice> | null;
+  /** Billed yearly: the year's amount (0 removes it) and its Stripe price ("" removes it). Leave out to keep them. */
+  yearlyAmountCents?: number | null;
+  yearlyStripePriceId?: string | null;
 }
 
 // ── subscriptions ──────────────────────────────────────────────────────
@@ -513,9 +538,11 @@ export interface FeaturesView {
 }
 
 /**
- * One kind of account with its own limits: the eight plans, plus FREE_AFTER_TRIAL
- * (Free once its first month is over) and FREELANCER_PRO_IN (Solo Pro at the
- * India price), which set some numbers themselves and follow their plan for the rest.
+ * One kind of account with its own limits: the sheet's plans and test users;
+ * a retired plan (Lite, Company, Agency Elite) only while someone is on it;
+ * and, while credits are off, FREE_AFTER_TRIAL (Free once its first month is
+ * over) and FREELANCER_PRO_IN (Starter at the India price), which set some
+ * numbers themselves and follow their plan for the rest.
  */
 export interface PlanLimitVersion {
   /** FREE, FREE_AFTER_TRIAL, LITE, FREELANCER_PRO, FREELANCER_PRO_IN ... TEST */
@@ -529,6 +556,10 @@ export interface PlanLimitVersion {
   changed: number;
   updatedAt: string | null;
   updatedBy: string | null;
+  /** Dropped by the pricing sheet, listed because people are still on it. Optional: an older backend. */
+  retired?: boolean;
+  /** How many are on the plan now; null for a version of a plan. */
+  people?: number | null;
 }
 
 /** One limit for one kind of account. */
@@ -553,12 +584,26 @@ export interface PlanLimitLine {
   per: string;
   min: number;
   max: number;
+  /** Credits take this limit's place while they're on: it applies only with credits off. */
+  paidInCredits?: boolean;
   cells: PlanLimitCell[];
 }
 
 export interface PlanLimitsView {
   versions: PlanLimitVersion[];
   limits: PlanLimitLine[];
+  /** Features are paid in credits now (Admin → Credits). Optional: an older backend. */
+  creditsOn?: boolean;
+}
+
+/** What removing a plan did: how many people were moved off it, and to which plan. */
+export interface PlanRemoval {
+  deleted: boolean;
+  planKey: string;
+  name?: string | null;
+  moved?: number;
+  movedTo?: string | null;
+  movedToName?: string | null;
 }
 
 /** One service over the period (AI, EMBEDDING, SERPER, EXA, DEEPGRAM). */
@@ -661,7 +706,39 @@ export interface SpendView {
 
 const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
 
+// ── notifications (Admin → Notifications) ──
+export type NotificationFrequency = "DAILY" | "WEEKLY";
+export type NotificationSetting = {
+  type: string;
+  inApp: boolean;
+  email: boolean;
+  everyHours: number;
+  frequency: NotificationFrequency | null;
+  hour: number;
+  weekday: number;
+  audience: string[];
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+};
+export type NotificationRow = {
+  type: string;
+  group: "CREDITS" | "HIRING" | "FEEDBACK";
+  label: string;
+  description: string;
+  scheduled: boolean;
+  setting: NotificationSetting;
+  custom: boolean;
+  sentLastWeek: number;
+};
+export type NotificationsView = { types: NotificationRow[]; audiences: string[] };
+
 export const adminApi = {
+  notifications: () => request<NotificationsView>("/api/admin/notifications"),
+  saveNotification: (type: string, s: NotificationSetting) =>
+    request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "PUT", ...json(s) }),
+  resetNotification: (type: string) =>
+    request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "DELETE" }),
+
   // plans
   plans: () => request<PlanView[]>("/api/admin/plans"),
   savePlan: (key: string, update: PlanUpdate) =>
@@ -670,9 +747,16 @@ export const adminApi = {
     request<PlanView>(`/api/admin/plans/${key}/on-sale?active=${active}`, { method: "POST" }),
   /** Adds a plan (off sale). The server refuses a taken key or name, and a base that isn't a paid plan. */
   createPlan: (body: PlanCreate) => request<PlanView>("/api/admin/plans", { method: "POST", ...json(body) }),
-  /** Deletes a plan an admin added, only while nobody has, had or paid for it and it was never on sale. */
-  deletePlan: (key: string) =>
-    request<{ deleted: boolean; planKey: string }>(`/api/admin/plans/${encodeURIComponent(key)}`, { method: "DELETE" }),
+  /**
+   * Removes a plan: one an admin added (nobody has, had or paid for it, never on
+   * sale), or a retired one nobody pays for. moveTo: where the people on it go
+   * (Starter, Growth, Agency or a plan added on one of them).
+   */
+  deletePlan: (key: string, moveTo?: string) =>
+    request<PlanRemoval>(
+      `/api/admin/plans/${encodeURIComponent(key)}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ""}`,
+      { method: "DELETE" },
+    ),
 
   // payments: switch Razorpay / Stripe on or off for new purchases
   paymentSettings: () => request<PaymentSettingsView>("/api/admin/payment-settings"),

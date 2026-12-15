@@ -1,4 +1,5 @@
 import { Download, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { Dropdown } from "@/components/admin/Dropdown";
 
 // 1. --- PRODUCTION COUNTRY CONFIGURATION ---
 // Moved here from mock data because the backend relies on these exact 2-letter codes.
@@ -114,19 +115,19 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
 // Updated to use the new 2-letter mapping dynamically
 export function CountryFilter({ value, onChange }: { value: Country | "All"; onChange: (v: Country | "All") => void }) {
   return (
-    <select
+    <Dropdown
+      aria-label="Filter by country"
       value={value}
-      onChange={(e) => onChange(e.target.value as Country | "All")}
-      className="rounded-md border bg-background px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-      title="Filter by country"
-    >
-      <option value="All">🌍 All countries</option>
-      {(Object.keys(COUNTRY_NAME) as Country[]).map((code) => (
-        <option key={code} value={code}>
-          {COUNTRY_FLAG[code]} {COUNTRY_NAME[code]}
-        </option>
-      ))}
-    </select>
+      onChange={(v) => onChange(v as Country | "All")}
+      options={[
+        { value: "All", label: "🌍 All countries", text: "All countries" },
+        ...(Object.keys(COUNTRY_NAME) as Country[]).map((code) => ({
+          value: code,
+          label: `${COUNTRY_FLAG[code]} ${COUNTRY_NAME[code]}`,
+          text: COUNTRY_NAME[code],
+        })),
+      ]}
+    />
   );
 }
 

@@ -26,6 +26,7 @@ const Features = page(() => import('./pages/Features'), 'Features');
 const Spend = page(() => import('./pages/Spend'), 'Spend');
 const PlanLimits = page(() => import('./pages/PlanLimits'), 'PlanLimits');
 const Credits = page(() => import('./pages/Credits'), 'Credits');
+const Notifications = page(() => import('./pages/Notifications'), 'Notifications');
 
 /** Old links (/hr/<id>) still open the person's page. */
 function OldUserLink() {
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="spend" element={<Spend />} />
           <Route path="plan-limits" element={<PlanLimits />} />
           <Route path="credits" element={<Credits />} />
+          <Route path="notifications" element={<Notifications />} />
           <Route path="support" element={<SupportDesk />} />
           <Route path="feedback" element={<FeedbackDesk />} />
           <Route path="hrList" element={<Navigate to="/users" replace />} />

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { CountryPill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
-import { adminApi, PLAN_FILTERS, PLAN_LABEL, planCodeOf } from "@/components/admin/api/adminApi";
+import { adminApi, PLAN_FILTERS, PLAN_LABEL, planCodeOf, planFilterLabel } from "@/components/admin/api/adminApi";
 import { adminHrApi } from "@/components/admin/api/adminHrService";
 import { Empty, ErrorBox, fmtDay, fromNow, Loading, num, PageTitle, PlanPill, Select, SourcePill, StatusDot, useLoad, useToast } from "@/components/admin/kit";
 
@@ -53,7 +53,7 @@ export function Users() {
           label="Plan"
           value={plan}
           onChange={setPlan}
-          options={[{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: k === "TEST" ? "Test users" : PLAN_LABEL[k] }))]}
+          options={[{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: planFilterLabel(k) }))]}
         />
         <Select
           label="Show"

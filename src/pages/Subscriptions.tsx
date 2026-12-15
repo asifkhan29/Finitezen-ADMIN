@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Pill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
-import { adminApi, PLAN_FILTERS, PLAN_LABEL, planCodeOf, PlanMovePerson, PlanMoveRecord, SOURCE_LABEL } from "@/components/admin/api/adminApi";
+import { adminApi, PLAN_FILTERS, PLAN_LABEL, planCodeOf, planFilterLabel, PlanMovePerson, PlanMoveRecord, SOURCE_LABEL } from "@/components/admin/api/adminApi";
 import { Empty, ErrorBox, fmtDay, fromNow, Loading, PageTitle, PlanPill, Select, SourcePill, useLoad, words } from "@/components/admin/kit";
 
 /** Who is on which plan, where it comes from, and when it ends. Changes are made on the person's page. */
@@ -26,7 +26,7 @@ export function Subscriptions() {
     <div className="space-y-4">
       <PageTitle title="Subscriptions" sub={data ? `${data.length} shown · open a person to change their plan` : "Who is on which plan"}>
         <SearchInput value={q} onChange={setQ} placeholder="Name, email or id" />
-        <Select label="Plan" value={plan} onChange={setPlan} options={[{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: k === "TEST" ? "Test users" : PLAN_LABEL[k] }))]} />
+        <Select label="Plan" value={plan} onChange={setPlan} options={[{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: planFilterLabel(k) }))]} />
         <Select
           label="Where the plan comes from"
           value={source}
@@ -136,7 +136,7 @@ function PlanMoveReport() {
         </div>
         <p>
           {r.accountsChecked ?? 0} accounts checked, <b>{r.movedToFree ?? 0}</b> moved to Free
-          {from.length > 0 && <span className="text-muted-foreground"> ({from.join(", ")})</span>}, {kept.length} kept on Solo Pro (TalentVision).
+          {from.length > 0 && <span className="text-muted-foreground"> ({from.join(", ")})</span>}, {kept.length} kept on Starter (TalentVision).
         </p>
         {payers.length > 0 && (
           <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">

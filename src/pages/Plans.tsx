@@ -15,40 +15,45 @@ import { Btn, Confirm, Dialog, ErrorBox, inputCls, Loading, money, num, PageTitl
 /**
  * Country prices: people in these countries see and pay their own price; everyone
  * else, and anyone already paying in another currency, pays the main price.
- * The suggestions are from docs/plan-costs.md ("Prices by country", December
- * 2026): India the cheapest, then Saudi Arabia, then the US (the main price),
- * each high enough that a customer using half of every limit doesn't cost more
- * than they pay. Freelancer Pro in India stays at ₹1,999 and comes with about a
- * fifth less of each limit (PlanLimits on the server). They are only hints:
- * nothing changes until a price is saved here with its Stripe price.
+ * The suggestions are the pricing sheet's (the December 2026 pricing PDFs for
+ * India, the US and Saudi Arabia), checked against our costs in docs/credits.md:
+ * every plan keeps money in every country even with all its credits spent on
+ * the dearest work. Yearly is ten months' price ("2 months free"). They are
+ * only hints: nothing changes until a price is saved here with its Stripe price
+ * or Razorpay plan.
  */
 const COUNTRIES: { code: string; label: string; currency: string }[] = [
   { code: "IN", label: "India", currency: "inr" },
   { code: "SA", label: "Saudi Arabia", currency: "sar" },
 ];
 const SUGGESTED: Record<string, Record<string, string>> = {
-  // Lite (December 2026): saving and searching CVs only; ₹599 was the owner's choice of ₹499-599.
-  LITE: { US: "12", IN: "599", SA: "39" },
-  FREELANCER_PRO: { US: "39", IN: "1999", SA: "129" },
-  FREELANCER_ELITE: { US: "79", IN: "4999", SA: "249" },
-  AGENCY_PRO: { US: "149", IN: "8999", SA: "449" },
-  AGENCY_ELITE: { US: "399", IN: "18999", SA: "1099" },
+  // 15 December 2026: India down, the US about 20% up, Saudi Arabia about 5% up
+  // (docs/pricing-india-report.md). A plan on sale at an old amount keeps it until
+  // its new Stripe price / Razorpay plan is saved here.
+  FREELANCER_PRO: { US: "59", IN: "999", SA: "199" }, // Starter
+  FREELANCER_ELITE: { US: "119", IN: "2499", SA: "419" }, // Growth
+  AGENCY_PRO: { US: "239", IN: "6499", SA: "849" }, // Agency
 };
+/** Billed yearly: ten months' price for twelve. */
+const SUGGESTED_YEARLY: Record<string, Record<string, string>> = Object.fromEntries(
+  Object.entries(SUGGESTED).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).map(([c, p]) => [c, String(Number(p) * 10)]))]),
+);
 /** What a country's price comes with, when it isn't the plan's own limits. */
-const COUNTRY_NOTE: Record<string, Record<string, string>> = {
-  FREELANCER_PRO: {
-    IN: "Solo Pro in India comes with India limits: 1,600 CVs a month; 16 AI searches, 16 emails and 40 ANIE messages a day; 4 AI interviews, 160 agent emails and 8 agent interviews a month.",
-  },
-};
+const COUNTRY_NOTE: Record<string, Record<string, string>> = {};
 
 /**
  * The plans: what they cost, whether they're on sale, and their limits (limits are set in code).
- * Free, Solo Pro and Solo Elite are sold; Agency Pro, Agency Elite and Company are coming soon:
- * named, priced and given by an admin, but the server won't put them on sale yet.
+ * The pricing sheet's plans are sold: Free Forever, Starter, Growth and Agency, each monthly or
+ * yearly. Taking one off sale takes it off the website and the checkout; people on it keep it.
+ *
+ * RETIRED PLANS: Lite, Agency Elite and Company aren't on the sheet. The server lists one only
+ * while it has a row or people on it, under "No longer sold". Remove takes it away for good:
+ * anyone on it through a grant or the launch month is moved to the plan picked here, keeping
+ * their dates; while anyone pays for it through Stripe or Razorpay it stays, and the card says why.
  *
  * ADDED PLANS (Dec 2026): "Add a plan" makes a new plan with its own key, name and prices
- * that works like a built-in paid plan (its limits). It starts off sale; Edit gives it its
- * prices, then Put on sale. It can be deleted only while nobody has, had or paid for it and
+ * that works like Starter, Growth or Agency (its limits). It starts off sale; Edit gives it its
+ * prices, then Put on sale. It can be removed only while nobody has, had or paid for it and
  * it was never on sale - otherwise it stays, off sale, and the card says why.
  */
 export function Plans() {
@@ -60,6 +65,12 @@ export function Plans() {
   const toast = useToast();
 
   const replace = (p: PlanView) => setData((all) => (all || []).map((x) => (x.planKey === p.planKey ? p : x)));
+  const all = data || [];
+  const sold = all.filter((p) => !p.retired);
+  const retired = all.filter((p) => p.retired);
+  const card = (p: PlanView) => (
+    <PlanCard key={p.planKey} p={p} onEdit={() => setEditing(p)} onSale={() => setSaleFor(p)} onDelete={() => setDeleteFor(p)} />
+  );
 
   return (
     <div className="space-y-4">
@@ -72,11 +83,23 @@ export function Plans() {
       {loading && !data ? (
         <Loading label="Loading plans…" />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {(data || []).map((p) => (
-            <PlanCard key={p.planKey} p={p} onEdit={() => setEditing(p)} onSale={() => setSaleFor(p)} onDelete={() => setDeleteFor(p)} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-plans="sold">
+            {sold.map(card)}
+          </div>
+          {retired.length > 0 && (
+            <section aria-labelledby="retired-plans" className="space-y-3 pt-2" data-plans="retired">
+              <div>
+                <h2 id="retired-plans" className="text-sm font-semibold">No longer sold</h2>
+                <p className="text-xs text-muted-foreground">
+                  Not on the pricing sheet, so nobody can buy or be given one. They're listed only because someone is still on
+                  one or it still has its old row. Remove one to take it away for good.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{retired.map(card)}</div>
+            </section>
+          )}
+        </>
       )}
 
       {editing && (
@@ -94,8 +117,8 @@ export function Plans() {
           title={saleFor.active ? `Take ${saleFor.name || PLAN_LABEL[saleFor.planKey]} off sale?` : `Put ${saleFor.name || PLAN_LABEL[saleFor.planKey]} on sale?`}
           body={
             saleFor.active
-              ? "It disappears from the Plans page and can't be bought. The people already on it keep it."
-              : "It shows on the Plans page and can be bought. For a paid plan the Stripe price is checked first."
+              ? "It disappears from the website and the in-app plans page, and can't be bought. The people already on it keep it."
+              : "It shows on the website and the in-app plans page, and can be bought. For a paid plan the Stripe price is checked first."
           }
           confirmLabel={saleFor.active ? "Take off sale" : "Put on sale"}
           danger={saleFor.active}
@@ -120,23 +143,14 @@ export function Plans() {
         />
       )}
       {deleteFor && (
-        <Confirm
-          title={`Delete ${deleteFor.name}?`}
-          body={
-            <>
-              Nobody has it or had it, nobody paid for it, and it was never on sale, so nobody is affected.
-              It's removed for good; you can add a plan with the same key again later.
-            </>
-          }
-          confirmLabel="Delete plan"
-          danger
-          onConfirm={() =>
-            adminApi.deletePlan(deleteFor.planKey).then(() => {
-              setData((all) => (all || []).filter((x) => x.planKey !== deleteFor.planKey));
-              toast.show(`${deleteFor.name} deleted.`);
-            })
-          }
+        <RemovePlan
+          plan={deleteFor}
+          targets={sold.filter((p) => p.planKey !== "FREE" && !p.comingSoon && p.planKey !== deleteFor.planKey)}
           onClose={() => setDeleteFor(null)}
+          onRemoved={(message) => {
+            reload();
+            toast.show(message);
+          }}
         />
       )}
       {toast.node}
@@ -144,11 +158,98 @@ export function Plans() {
   );
 }
 
-/** The plans a new plan can work like: the built-in paid plans (not Free, not the test user). */
-const BASES = GRANTABLE.map((k) => ({
-  value: k,
-  label: k === "LITE" || k === "FREELANCER_PRO" || k === "FREELANCER_ELITE" ? `${PLAN_LABEL[k]}` : `${PLAN_LABEL[k]} (coming soon: can't go on sale yet)`,
-}));
+/** The plans a new plan can work like: the sheet's paid plans (not Free, not the test user). */
+const BASES = GRANTABLE.map((k) => ({ value: k, label: PLAN_LABEL[k] }));
+
+/**
+ * Removing a plan. An added plan nobody ever had goes at once. A retired plan
+ * (Lite, Agency Elite, Company) first moves the people on it through a grant
+ * or the launch month to the plan picked here, keeping their end dates.
+ */
+function RemovePlan({
+  plan,
+  targets,
+  onClose,
+  onRemoved,
+}: {
+  plan: PlanView;
+  targets: PlanView[];
+  onClose: () => void;
+  onRemoved: (message: string) => void;
+}) {
+  const name = plan.name || PLAN_LABEL[plan.planKey] || plan.planKey;
+  const people = plan.subscribers || 0;
+  const [moveTo, setMoveTo] = useState<string>(() => targets.find((t) => t.planKey === "FREELANCER_PRO")?.planKey || targets[0]?.planKey || "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const remove = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await adminApi.deletePlan(plan.planKey, people > 0 ? moveTo : undefined);
+      const moved = r.moved || 0;
+      onRemoved(
+        moved > 0
+          ? `${name} removed. ${moved === 1 ? "1 person" : `${moved} people`} moved to ${r.movedToName || PLAN_LABEL[r.movedTo || ""] || r.movedTo}.`
+          : `${name} removed.`,
+      );
+      onClose();
+    } catch (e: any) {
+      setErr(e?.message || "The plan wasn't removed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title={`Remove ${name}?`} onClose={busy ? () => {} : onClose}>
+      <div className="space-y-3 text-sm" data-remove-plan={plan.planKey}>
+        {plan.retired ? (
+          <p className="text-muted-foreground">
+            {name} isn&apos;t on the pricing sheet. Removing it takes it off this page for good; nothing can show, sell or
+            give it again. Its old limits stay in the code, so past records still read right.
+          </p>
+        ) : (
+          <p className="text-muted-foreground">
+            Nobody has it or had it, nobody paid for it, and it was never on sale, so nobody is affected. You can add a plan
+            with the same key again later.
+          </p>
+        )}
+        {people > 0 && (
+          <label className="block">
+            <span className="text-xs font-medium text-muted-foreground">
+              {people === 1 ? "1 person is" : `${num(people)} people are`} on it through a grant or the launch month. Move
+              them to
+            </span>
+            <Select
+              label="Move them to"
+              value={moveTo}
+              onChange={setMoveTo}
+              className="mt-1 w-full text-sm"
+              options={targets.map((t) => ({
+                value: t.planKey,
+                label: `${t.name || PLAN_LABEL[t.planKey]}${t.added ? ` (works like ${t.baseName || PLAN_LABEL[t.baseTier || ""]})` : ""}`,
+              }))}
+            />
+            <span className="mt-1 block text-[11px] text-muted-foreground">
+              They keep their end dates and aren&apos;t emailed. A smaller plan pauses any autopilot roles it can&apos;t run.
+            </span>
+          </label>
+        )}
+        {err && <ErrorBox message={err} />}
+        <div className="flex justify-end gap-2 pt-1">
+          <Btn type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </Btn>
+          <Btn type="button" tone="danger" busy={busy} disabled={people > 0 && !moveTo} onClick={remove}>
+            <Trash2 className="h-3.5 w-3.5" /> {people > 0 ? "Move them and remove" : "Remove plan"}
+          </Btn>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
 
 /** A new plan: its name and key, and which built-in plan's limits it has. */
 function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => void; onAdded: (p: PlanView) => void }) {
@@ -199,7 +300,7 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
           A new plan works like one of the plans below: it has that plan&apos;s limits, set in code. It gets its own
           name and prices, and starts off sale. Next you give it its prices, then put it on sale.
         </p>
-        <Field label="Name" hint={nameTaken ? "Another plan already has this name." : "What customers see, e.g. Solo Pro Yearly."}>
+        <Field label="Name" hint={nameTaken ? "Another plan already has this name." : "What customers see, e.g. Growth Special."}>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required autoFocus aria-label="Plan name" />
         </Field>
         <Field
@@ -223,7 +324,7 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
           <span className="text-xs font-medium text-muted-foreground">Works like (its limits)</span>
           <Select label="Works like" value={base} onChange={setBase} options={BASES} className="mt-1 w-full text-sm" />
           <span className="mt-1 block text-[11px] text-muted-foreground">
-            The same CVs, searches, mailboxes and autopilot as that plan. Plans coming soon can be added and given, but not sold yet.
+            The same mailboxes, sign-ins, autopilot and credits as that plan.
           </span>
         </label>
         <Field label="Short line under the name (optional)">
@@ -253,6 +354,7 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
             <h2 className="text-base font-semibold">{p.name || PLAN_LABEL[p.planKey]}</h2>
             {p.recommended && <Pill tone="info">Recommended</Pill>}
             {p.comingSoon && <Pill tone="warn">Coming soon</Pill>}
+            {p.retired && <Pill tone="muted">Retired</Pill>}
             {p.added && <Pill tone="muted">Added</Pill>}
           </div>
           {p.subtitle && <p className="text-xs text-muted-foreground">{p.subtitle}</p>}
@@ -263,7 +365,7 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
           )}
         </div>
         <span className="shrink-0 whitespace-nowrap">
-          {p.onSale ? <Pill tone="ok">On sale</Pill> : !p.exists ? <Pill tone="muted">Not set up</Pill> : <Pill tone={p.comingSoon ? "muted" : "warn"}>Not on sale</Pill>}
+          {p.onSale ? <Pill tone="ok">On sale</Pill> : !p.exists ? <Pill tone="muted">Not set up</Pill> : <Pill tone={p.comingSoon || p.retired ? "muted" : "warn"}>Not on sale</Pill>}
         </span>
       </div>
 
@@ -271,13 +373,20 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
         {free ? "Free" : p.amountCents ? money(p.amountCents, p.currency) : "No price"}
         {!free && p.amountCents ? <span className="text-sm font-normal text-muted-foreground"> / month</span> : null}
       </div>
+      {!free && p.yearlyAmountCents ? (
+        <div className="text-xs tabular-nums text-muted-foreground" title={p.yearlyStripePriceId || "no yearly Stripe price"}>
+          {money(p.yearlyAmountCents, p.currency)} / year{p.yearlyStripePriceId ? "" : " · no Stripe price yet"}
+        </div>
+      ) : null}
       {p.listPriceLabel && <div className="text-xs text-muted-foreground">Shown as {p.listPriceLabel}</div>}
       {!free && Object.keys(p.regionalPrices || {}).length > 0 && (
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
           {Object.entries(p.regionalPrices || {}).map(([code, r]) => (
-            <span key={code} className="tabular-nums" title={[r.stripePriceId, r.razorpayPlanId].filter(Boolean).join(" · ")}>
+            <span key={code} className="tabular-nums" title={[r.stripePriceId, r.razorpayPlanId, r.yearlyStripePriceId, r.yearlyRazorpayPlanId].filter(Boolean).join(" · ")}>
               {COUNTRIES.find((c) => c.code === code)?.label || code} {money(r.amountCents, r.currency)}
+              {r.yearlyAmountCents ? ` (${money(r.yearlyAmountCents, r.currency)} / yr)` : ""}
               {r.razorpayPlanId ? " · Razorpay" : ""}
+              {!r.stripePriceId && !r.razorpayPlanId ? " · not on sale yet" : ""}
             </span>
           ))}
         </div>
@@ -288,7 +397,9 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
         {!free && <span className="max-w-full truncate font-mono" title={p.stripePriceId || ""}>{p.stripePriceId || "no Stripe price"}</span>}
       </div>
       {!free && p.active && !p.onSale && (
-        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Switched on, but it needs a Stripe price and an amount before anyone can buy it.</p>
+        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+          Switched on and shown on the website, but nobody can buy it until it has its Stripe price (and a Razorpay plan for India). Edit to paste them.
+        </p>
       )}
 
       <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-3 inline-flex items-center gap-1 self-start text-xs font-medium text-primary hover:underline">
@@ -308,16 +419,16 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
       )}
 
       <div className="mt-auto flex flex-wrap gap-2 pt-4">
-        <Btn onClick={onEdit}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>
-        {!free && (p.exists || p.active) && !(p.comingSoon && !p.active) && (
+        {!p.retired && <Btn onClick={onEdit}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
+        {!free && (p.exists || p.active) && !(p.comingSoon && !p.active) && !(p.retired && !p.active) && (
           <Btn tone={p.active ? "danger" : "primary"} onClick={onSale}>{p.active ? "Take off sale" : "Put on sale"}</Btn>
         )}
-        {p.added && p.deletable && (
-          <Btn tone="danger" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /> Delete</Btn>
+        {(p.added || p.retired) && p.deletable && (
+          <Btn tone="danger" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>
         )}
       </div>
-      {p.added && !p.deletable && p.notDeletableBecause && (
-        <p className="mt-2 text-[11px] text-muted-foreground">Can&apos;t be deleted: {p.notDeletableBecause}</p>
+      {(p.added || p.retired) && !p.deletable && p.notDeletableBecause && (
+        <p className="mt-2 text-[11px] text-muted-foreground">Can&apos;t be removed yet: {p.notDeletableBecause}</p>
       )}
       {p.comingSoon && !p.active && (
         <p className="mt-2 text-[11px] text-muted-foreground">Coming soon: you can name and price it, or give it to someone, but it can't go on sale until it opens.</p>
@@ -336,9 +447,20 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
     currency: (plan.currency || "usd").toLowerCase(),
     listPriceLabel: plan.listPriceLabel || "",
     stripePriceId: plan.stripePriceId || "",
+    yearlyPrice: plan.yearlyAmountCents ? (plan.yearlyAmountCents / 100).toFixed(2) : "",
+    yearlyStripePriceId: plan.yearlyStripePriceId || "",
     recommended: plan.recommended,
   });
-  const [regional, setRegional] = useState<Record<string, { price: string; currency: string; stripePriceId: string; razorpayPlanId: string }>>(() =>
+  type CountryForm = {
+    price: string;
+    currency: string;
+    stripePriceId: string;
+    razorpayPlanId: string;
+    yearlyPrice: string;
+    yearlyStripePriceId: string;
+    yearlyRazorpayPlanId: string;
+  };
+  const [regional, setRegional] = useState<Record<string, CountryForm>>(() =>
     Object.fromEntries(
       COUNTRIES.map((c) => {
         const r = plan.regionalPrices?.[c.code];
@@ -347,11 +469,14 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
           currency: (r?.currency || c.currency).toLowerCase(),
           stripePriceId: r?.stripePriceId || "",
           razorpayPlanId: r?.razorpayPlanId || "",
+          yearlyPrice: r?.yearlyAmountCents ? (r.yearlyAmountCents / 100).toFixed(2) : "",
+          yearlyStripePriceId: r?.yearlyStripePriceId || "",
+          yearlyRazorpayPlanId: r?.yearlyRazorpayPlanId || "",
         }];
       }),
     ),
   );
-  const setCountry = (code: string, k: "price" | "currency" | "stripePriceId" | "razorpayPlanId") => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const setCountry = (code: string, k: keyof CountryForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setRegional((v) => ({ ...v, [code]: { ...v[code], [k]: e.target.value } }));
   const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -366,13 +491,32 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
       setErr("The price should be a number, like 19 or 19.99.");
       return;
     }
+    const yearCents = f.yearlyPrice.trim() === "" ? 0 : Math.round(Number(f.yearlyPrice) * 100);
+    if (!isFinite(yearCents) || yearCents < 0) {
+      setErr(`The yearly price should be a number, like ${SUGGESTED_YEARLY[plan.planKey]?.US || "490"}.`);
+      return;
+    }
+    if (yearCents === 0 && f.yearlyStripePriceId.trim() !== "") {
+      setErr("A yearly Stripe price needs the yearly amount it charges.");
+      return;
+    }
     const countryPrices: Record<string, RegionalPrice> = {};
     for (const c of COUNTRIES) {
       const r = regional[c.code];
-      if (r.price.trim() === "" && r.stripePriceId.trim() === "" && r.razorpayPlanId.trim() === "") continue; // no price for this country
+      const filled = [r.price, r.stripePriceId, r.razorpayPlanId, r.yearlyPrice, r.yearlyStripePriceId, r.yearlyRazorpayPlanId];
+      if (filled.every((v) => v.trim() === "")) continue; // no price for this country
       const rc = Math.round(Number(r.price) * 100);
       if (r.price.trim() === "" || !isFinite(rc) || rc <= 0) {
         setErr(`The price for ${c.label} should be a number above zero, like ${SUGGESTED[plan.planKey]?.[c.code] || "1999"}.`);
+        return;
+      }
+      const ry = r.yearlyPrice.trim() === "" ? null : Math.round(Number(r.yearlyPrice) * 100);
+      if (ry !== null && (!isFinite(ry) || ry <= 0)) {
+        setErr(`The yearly price for ${c.label} should be a number above zero, like ${SUGGESTED_YEARLY[plan.planKey]?.[c.code] || "14990"}.`);
+        return;
+      }
+      if (ry === null && (r.yearlyStripePriceId.trim() || r.yearlyRazorpayPlanId.trim())) {
+        setErr(`A yearly price id for ${c.label} needs the yearly amount it charges.`);
         return;
       }
       countryPrices[c.code] = {
@@ -380,6 +524,9 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
         currency: r.currency.trim().toLowerCase(),
         stripePriceId: r.stripePriceId.trim() || null,
         razorpayPlanId: r.razorpayPlanId.trim() || null,
+        yearlyAmountCents: ry,
+        yearlyStripePriceId: r.yearlyStripePriceId.trim() || null,
+        yearlyRazorpayPlanId: r.yearlyRazorpayPlanId.trim() || null,
       };
     }
     setBusy(true);
@@ -396,6 +543,8 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
         recommended: f.recommended,
         skipStripeCheck: skip,
         regionalPrices: free ? null : countryPrices,
+        yearlyAmountCents: free ? null : yearCents,
+        yearlyStripePriceId: free ? null : f.yearlyStripePriceId.trim(),
       });
       onSaved(saved);
       onClose();
@@ -428,6 +577,15 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
             <Field label="Stripe price id" hint="Starts with price_. Must be monthly and match the price above.">
               <input className={`${inputCls} font-mono`} value={f.stripePriceId} onChange={set("stripePriceId")} placeholder="price_…" />
             </Field>
+            <Field
+              label="Price per year (optional)"
+              hint={`Billed yearly, in the same currency. Empty: not sold yearly.${SUGGESTED_YEARLY[plan.planKey] ? ` Suggested ${SUGGESTED_YEARLY[plan.planKey].US} USD (2 months free).` : ""}`}
+            >
+              <input className={inputCls} inputMode="decimal" value={f.yearlyPrice} onChange={set("yearlyPrice")} placeholder={SUGGESTED_YEARLY[plan.planKey]?.US || ""} aria-label="Price per year" />
+            </Field>
+            <Field label="Stripe yearly price id" hint="Its own price in Stripe: yearly, matching the price per year.">
+              <input className={`${inputCls} font-mono`} value={f.yearlyStripePriceId} onChange={set("yearlyStripePriceId")} placeholder="price_…" aria-label="Stripe yearly price id" />
+            </Field>
           </>
         )}
         {!free && (
@@ -455,6 +613,20 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
                   {c.code === "IN" && (
                     <Field label="Razorpay plan id" hint="From Razorpay, Subscriptions, Plans: monthly, INR, the same amount.">
                       <input className={`${inputCls} font-mono`} value={regional[c.code].razorpayPlanId} onChange={setCountry(c.code, "razorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay plan for ${c.label}`} />
+                    </Field>
+                  )}
+                </div>
+                <div className="hidden sm:block" />
+                <Field label="Price per year" hint={SUGGESTED_YEARLY[plan.planKey] ? `Suggested ${SUGGESTED_YEARLY[plan.planKey][c.code]} ${c.currency.toUpperCase()} (2 months free). Empty: not sold yearly here.` : "Empty: not sold yearly here."}>
+                  <input className={inputCls} inputMode="decimal" value={regional[c.code].yearlyPrice} onChange={setCountry(c.code, "yearlyPrice")} placeholder={SUGGESTED_YEARLY[plan.planKey]?.[c.code] || ""} aria-label={`Yearly price for ${c.label}`} />
+                </Field>
+                <div className="min-w-0 space-y-2">
+                  <Field label="Stripe yearly price id" hint={c.code === "IN" ? "Optional when a yearly Razorpay plan is set." : "Yearly, in that currency."}>
+                    <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyStripePriceId} onChange={setCountry(c.code, "yearlyStripePriceId")} placeholder="price_…" aria-label={`Stripe yearly price for ${c.label}`} />
+                  </Field>
+                  {c.code === "IN" && (
+                    <Field label="Razorpay yearly plan id" hint="Razorpay, Subscriptions, Plans: yearly, INR, the year's amount.">
+                      <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyRazorpayPlanId} onChange={setCountry(c.code, "yearlyRazorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay yearly plan for ${c.label}`} />
                     </Field>
                   )}
                 </div>
