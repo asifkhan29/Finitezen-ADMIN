@@ -377,12 +377,22 @@ function razorpayPlansMissing(p: PlanView): { monthly: boolean; yearly: boolean 
   return { monthly: !r.razorpayPlanId, yearly: !!r.yearlyAmountCents && !r.yearlyRazorpayPlanId };
 }
 
+/** India's prices are before 18% GST; a Razorpay plan charges the price with GST (IndiaGst on the server). */
+const INDIA_GST = 18;
+function withGst(paise: number): number {
+  return Math.round((paise * (100 + INDIA_GST)) / 100);
+}
+
 function RazorpayPlansBody({ p }: { p: PlanView }) {
   const r = p.regionalPrices?.IN;
   const need = razorpayPlansMissing(p);
   const parts = [
-    need.monthly && r?.amountCents ? `a monthly plan at ${money(r.amountCents, "inr")}` : null,
-    need.yearly && r?.yearlyAmountCents ? `a yearly plan at ${money(r.yearlyAmountCents, "inr")}` : null,
+    need.monthly && r?.amountCents
+      ? `a monthly plan at ${money(withGst(r.amountCents), "inr")} (${money(r.amountCents, "inr")} + ${INDIA_GST}% GST)`
+      : null,
+    need.yearly && r?.yearlyAmountCents
+      ? `a yearly plan at ${money(withGst(r.yearlyAmountCents), "inr")} (${money(r.yearlyAmountCents, "inr")} + ${INDIA_GST}% GST)`
+      : null,
   ].filter(Boolean);
   return (
     <div className="space-y-2">
@@ -408,6 +418,12 @@ function PlanCard({
   const [open, setOpen] = useState(false);
   const missing = razorpayPlansMissing(p);
   const free = p.planKey === "FREE";
+  // Sold in India only: the main price is India's rupee price and no other country has one.
+  const inRow = p.regionalPrices?.IN;
+  const indiaOnly =
+    !free &&
+    (p.currency || "").toLowerCase() === "inr" &&
+    Object.keys(p.regionalPrices || {}).every((code) => code === "IN");
   return (
     <div className="flex flex-col rounded-xl border bg-card p-4 shadow-[var(--shadow-card)]">
       <div className="flex items-start justify-between gap-2">
@@ -433,20 +449,22 @@ function PlanCard({
 
       <div className="mt-3 text-2xl font-semibold tabular-nums">
         {free ? "Free" : p.amountCents ? money(p.amountCents, p.currency) : "No price"}
-        {!free && p.amountCents ? <span className="text-sm font-normal text-muted-foreground"> / month</span> : null}
+        {!free && p.amountCents ? <span className="text-sm font-normal text-muted-foreground"> / month{indiaOnly ? " + GST" : ""}</span> : null}
       </div>
       {!free && p.yearlyAmountCents ? (
-        <div className="text-xs tabular-nums text-muted-foreground" title={p.yearlyStripePriceId || "no yearly Stripe price"}>
-          {money(p.yearlyAmountCents, p.currency)} / year{p.yearlyStripePriceId ? "" : " · no Stripe price yet"}
+        <div className="text-xs tabular-nums text-muted-foreground" title={p.yearlyStripePriceId || (indiaOnly ? "" : "no yearly Stripe price")}>
+          {money(p.yearlyAmountCents, p.currency)} / year{indiaOnly ? " + GST" : p.yearlyStripePriceId ? "" : " · no Stripe price yet"}
         </div>
       ) : null}
+      {indiaOnly && <div className="text-xs text-muted-foreground">Sold in India only{inRow?.razorpayPlanId ? ", through Razorpay" : ""}</div>}
       {p.listPriceLabel && <div className="text-xs text-muted-foreground">Shown as {p.listPriceLabel}</div>}
-      {!free && Object.keys(p.regionalPrices || {}).length > 0 && (
+      {!free && !indiaOnly && Object.keys(p.regionalPrices || {}).length > 0 && (
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
           {Object.entries(p.regionalPrices || {}).map(([code, r]) => (
             <span key={code} className="tabular-nums" title={[r.stripePriceId, r.razorpayPlanId, r.yearlyStripePriceId, r.yearlyRazorpayPlanId].filter(Boolean).join(" · ")}>
               {COUNTRIES.find((c) => c.code === code)?.label || code} {money(r.amountCents, r.currency)}
               {r.yearlyAmountCents ? ` (${money(r.yearlyAmountCents, r.currency)} / yr)` : ""}
+              {code === "IN" ? " + GST" : ""}
               {r.razorpayPlanId ? " · Razorpay" : ""}
               {!r.stripePriceId && !r.razorpayPlanId ? " · not on sale yet" : ""}
             </span>
@@ -456,7 +474,7 @@ function PlanCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1"><UsersIcon className="h-3.5 w-3.5" /> {num(p.subscribers)} on it now</span>
-        {!free && <span className="tech max-w-full truncate font-mono" title={p.stripePriceId || ""}>{p.stripePriceId || "no Stripe price"}</span>}
+        {!free && (p.stripePriceId || !indiaOnly) && <span className="tech max-w-full truncate font-mono" title={p.stripePriceId || ""}>{p.stripePriceId || "no Stripe price"}</span>}
       </div>
       {!free && p.active && !p.onSale && (
         <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
@@ -683,7 +701,7 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
                     <input className={`${inputCls} font-mono`} value={regional[c.code].stripePriceId} onChange={setCountry(c.code, "stripePriceId")} placeholder="price_…" aria-label={`Stripe price for ${c.label}`} />
                   </Field>
                   {c.code === "IN" && (
-                    <Field label="Razorpay plan id" hint="From Razorpay, Subscriptions, Plans: monthly, INR, the same amount.">
+                    <Field label="Razorpay plan id" hint={`From Razorpay, Subscriptions, Plans: monthly, INR, at the price + ${INDIA_GST}% GST${regional.IN?.price ? ` (₹${(withGst(Math.round(parseFloat(regional.IN.price) * 100) || 0) / 100).toFixed(2)})` : ""}.`}>
                       <input className={`${inputCls} font-mono`} value={regional[c.code].razorpayPlanId} onChange={setCountry(c.code, "razorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay plan for ${c.label}`} />
                     </Field>
                   )}
@@ -697,7 +715,7 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
                     <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyStripePriceId} onChange={setCountry(c.code, "yearlyStripePriceId")} placeholder="price_…" aria-label={`Stripe yearly price for ${c.label}`} />
                   </Field>
                   {c.code === "IN" && (
-                    <Field label="Razorpay yearly plan id" hint="Razorpay, Subscriptions, Plans: yearly, INR, the year's amount.">
+                    <Field label="Razorpay yearly plan id" hint={`Razorpay, Subscriptions, Plans: yearly, INR, the year's price + ${INDIA_GST}% GST${regional.IN?.yearlyPrice ? ` (₹${(withGst(Math.round(parseFloat(regional.IN.yearlyPrice) * 100) || 0) / 100).toFixed(2)})` : ""}.`}>
                       <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyRazorpayPlanId} onChange={setCountry(c.code, "yearlyRazorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay yearly plan for ${c.label}`} />
                     </Field>
                   )}

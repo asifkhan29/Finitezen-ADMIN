@@ -317,10 +317,21 @@ function VersionNote({ v }: { v: PlanLimitVersion }) {
   );
 }
 
-/** Every plan side by side: what's in use now, changed ones marked. */
+/**
+ * Every plan side by side: what's in use now, changed ones marked. With
+ * credits on, the limits credits pay for are left out (December 2026): they
+ * do nothing until credits are turned off, and only made the table long.
+ */
 function Compare({ view }: { view: PlanLimitsView }) {
+  const shown = (line: PlanLimitsView["limits"][number]) => !(view.creditsOn && line.paidInCredits);
+  const hidden = view.limits.filter((line) => !shown(line)).length;
   return (
     <Section title="All plans side by side">
+      {hidden > 0 && (
+        <p className="px-4 pb-2 text-xs text-muted-foreground">
+          Only the limits that apply now. {hidden} more are paid in credits, so they apply only if credits are turned off.
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-xs" data-compare>
           <thead className="bg-muted text-muted-foreground">
@@ -344,16 +355,11 @@ function Compare({ view }: { view: PlanLimitsView }) {
                 </th>
               </tr>
               {view.limits
-                .filter((line) => line.group === group)
+                .filter((line) => line.group === group && shown(line))
                 .map((line) => (
                   <tr key={line.key}>
                     <th scope="row" className="sticky left-0 min-w-[15rem] bg-card px-3 py-1.5 text-left font-normal">
                       {name(line)}
-                      {view.creditsOn && line.paidInCredits && (
-                        <span className="ml-1.5 text-xs text-muted-foreground" title="Paid in credits now: used only if credits are turned off">
-                          · credits
-                        </span>
-                      )}
                     </th>
                     {line.cells.map((c) => (
                       <td

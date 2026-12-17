@@ -28,7 +28,7 @@ import { Btn, Confirm, Dialog, ErrorBox, fmtDate, inputCls, Loading, PageTitle, 
                  start one
    Plans         monthly credits and included mailboxes per plan
    Packs         top-ups: add, change, take off sale, delete. Their price is
-                 credits x the top-up rate, with GST, paid as a one-time
+                 credits x the top-up rate, plus GST, paid as a one-time
                  Razorpay order, so no Razorpay plan or price id is needed
 
    Plans and top-ups are sold in India only for now; other countries see
@@ -224,7 +224,7 @@ function AiBilling({ o }: { o: CreditsOverview }) {
           <div className="rounded-lg border p-3" data-top-up-rate>
             <p className="text-xs text-muted-foreground">One top-up credit in India</p>
             <p className="mt-1 text-lg font-semibold tabular-nums">₹{(top.paisePerCredit / 100).toFixed(2)}</p>
-            <p className="text-xs text-muted-foreground">GST ({top.gstPercent}%) included.</p>
+            <p className="text-xs text-muted-foreground">Before GST: {top.gstPercent}% is added at checkout.</p>
             <p className="mt-2 text-xs text-muted-foreground">{top.about}</p>
           </div>
         )}
@@ -273,8 +273,8 @@ const RATE_FIELDS: {
   },
   {
     key: "topUpPaisePerCredit",
-    label: "Top-up price per credit (₹, GST included)",
-    help: "What a top-up credit costs in India (₹0.10 to ₹1,000). Every pack's price follows it.",
+    label: "Top-up price per credit (₹, before GST)",
+    help: "What a top-up credit costs in India before GST (₹0.10 to ₹1,000). 18% GST is added at checkout. Every pack's price follows it.",
     min: 0.1,
     max: 1000,
     step: 0.05,
@@ -708,7 +708,7 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
               <Th>Pack</Th>
               <Th className="text-right">Credits</Th>
               <Th className="text-right">Lasts</Th>
-              <Th>India price (GST incl.)</Th>
+              <Th>India price (GST added at checkout)</Th>
               <Th>On sale</Th>
               <Th> </Th>
             </tr>
@@ -745,8 +745,9 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
         </table>
       </div>
       <p className="px-4 pb-3 text-xs text-muted-foreground">
-        A pack's price is its credits times the top-up rate in Settings, GST included, and is sold in India only. It is
-        paid as a one-time Razorpay order for that amount, so no Razorpay plan or price id is needed. Taking a pack off
+        A pack's price is its credits times the top-up rate in Settings, before GST, and is sold in India only. 18% GST is
+        added at checkout. It is paid as a one-time Razorpay order made for the total when someone buys, so a top-up has
+        no Razorpay plan or price id: Razorpay plans are only for monthly or yearly charges. Taking a pack off
         sale keeps the credits people already bought; deleting it does too.
       </p>
       {editing && (
@@ -772,11 +773,12 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
   );
 }
 
-/** "200 credits sell for ₹400.00, GST included." from the top-up rate. */
+/** "200 credits sell for ₹400.00 + GST (₹472.00 at checkout)." from the top-up rate. */
 function packPriceLine(credits: number, paisePerCredit: number | undefined): string {
   if (!paisePerCredit || !(credits > 0)) return "";
   const rupees = (credits * paisePerCredit) / 100;
-  return `${fmtCredits(credits)} credits sell for ₹${rupees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, GST included.`;
+  const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${fmtCredits(credits)} credits sell for ₹${fmt(rupees)} + GST (₹${fmt(Math.round(rupees * 118) / 100)} at checkout).`;
 }
 
 function PackDialog({
