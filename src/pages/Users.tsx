@@ -106,26 +106,26 @@ export function Users() {
                       <Link to={`/users/${u.userId}`} className="font-medium hover:underline">
                         {u.name || u.email}
                       </Link>
-                      <div className="max-w-[240px] truncate text-[11px] text-muted-foreground" title={u.email}>{u.email}</div>
+                      <div className="max-w-[240px] truncate text-xs text-muted-foreground" title={u.email}>{u.email}</div>
                       <div className="mt-1"><CountryPill c={u.country || undefined} /></div>
                     </Td>
                     <Td>
                       <div className="flex flex-col items-start gap-1">
                         <PlanPill planKey={u.planKey} name={u.planName} />
                         {u.planSource && u.planSource !== "FREE" && <SourcePill source={u.planSource} />}
-                        {u.planEndsAt && <span className="text-[11px] text-muted-foreground">ends {fmtDay(u.planEndsAt)}</span>}
+                        {u.planEndsAt && <span className="text-xs text-muted-foreground">ends {fmtDay(u.planEndsAt)}</span>}
                       </div>
                     </Td>
                     <Td className="whitespace-nowrap">
                       <div className="tabular-nums">{fmtDay(u.joinedAt)}</div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {u.signedUpWith === "GOOGLE" ? "Google" : "Email code"}
                         {!u.emailVerified && <span className="text-amber-600 dark:text-amber-400"> · not finished</span>}
                       </div>
                     </Td>
                     <Td className="whitespace-nowrap">
                       <div>{u.lastSignInAt ? fromNow(u.lastSignInAt) : "Never"}</div>
-                      <div className="text-[11px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {num(u.signIns30d)} in 30 days{u.activeSessions ? ` · ${u.activeSessions} signed in now` : ""}
                       </div>
                     </Td>

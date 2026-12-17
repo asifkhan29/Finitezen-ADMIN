@@ -62,18 +62,18 @@ export function Subscriptions() {
                   <tr key={s.userId} className="transition-colors hover:bg-muted/30">
                     <Td>
                       <Link to={`/users/${s.userId}`} className="font-medium hover:underline">{s.name || s.email}</Link>
-                      <div className="max-w-[240px] truncate text-[11px] text-muted-foreground" title={s.email}>{s.email}</div>
+                      <div className="max-w-[240px] truncate text-xs text-muted-foreground" title={s.email}>{s.email}</div>
                     </Td>
                     <Td><PlanPill planKey={s.planKey} name={s.planName} /></Td>
                     <Td>
                       <SourcePill source={s.source} />
-                      {s.source === "ADMIN_GRANT" && s.adminGrantNote && <div className="mt-1 max-w-[180px] truncate text-[11px] text-muted-foreground" title={s.adminGrantNote}>{s.adminGrantNote}</div>}
+                      {s.source === "ADMIN_GRANT" && s.adminGrantNote && <div className="mt-1 max-w-[180px] truncate text-xs text-muted-foreground" title={s.adminGrantNote}>{s.adminGrantNote}</div>}
                     </Td>
                     <Td className="whitespace-nowrap">
                       {s.endsAt ? (
                         <>
                           <div className={soon(s.endsAt) ? "font-medium text-amber-700 dark:text-amber-400" : ""}>{fmtDay(s.endsAt)}</div>
-                          <div className="text-[11px] text-muted-foreground">{fromNow(s.endsAt)}</div>
+                          <div className="text-xs text-muted-foreground">{fromNow(s.endsAt)}</div>
                         </>
                       ) : (
                         <span className="text-muted-foreground">No end</span>

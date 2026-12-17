@@ -50,6 +50,11 @@ export function PaymentSwitches() {
                             .map((p) => `${p.name || p.planKey} ${money(p.amountCents, p.currency)}${c.canBuy && p.service === "NONE" ? " (can't be bought)" : ""}`)
                             .join(" · ")}
                     </p>
+                    {reasonsOf(c).map((why) => (
+                      <p key={why} className="mt-0.5 text-xs text-amber-700 dark:text-amber-400" data-why-not>
+                        {why}
+                      </p>
+                    ))}
                   </div>
                   {c.canBuy ? <Pill tone="ok">Buy buttons show · {servicesOf(c.plans)}</Pill> : <Pill tone="muted">Buy buttons hidden</Pill>}
                 </li>
@@ -97,6 +102,12 @@ export function PaymentSwitches() {
 }
 
 /** "Razorpay", "Stripe" or both: who takes this country's payments. */
+/** Why a country's plans can't be bought, each reason once. Only where buy buttons would show (India now). */
+function reasonsOf(c: PaymentSettingsView["countries"][number]) {
+  if (c.code !== "IN") return [];
+  return [...new Set(c.plans.filter((p) => p.service === "NONE" && p.why).map((p) => p.why as string))];
+}
+
 function servicesOf(plans: PaymentSettingsView["countries"][number]["plans"]) {
   const names = new Set(plans.filter((p) => p.service !== "NONE").map((p) => (p.service === "RAZORPAY" ? "Razorpay" : "Stripe")));
   return [...names].join(" and ");

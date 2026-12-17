@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Section, Stat, Td, Th } from "@/components/admin/primitives";
+import { Tabs, useTab } from "@/components/admin/guide";
 import { adminApi, type SpendDayLine, type SpendService, type SpendUser, type SpendView } from "@/components/admin/api/adminApi";
 import { DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, PageTitle, Select, useLoad } from "@/components/admin/kit";
 
@@ -79,7 +80,7 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
         <Empty>Nothing spent in this period.</Empty>
       ) : (
         <div className="relative">
-          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className="tabular-nums">{usd(max)}</span>
             <span className="h-px flex-1 border-t border-dashed border-border" />
           </div>
@@ -107,7 +108,7 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
               );
             })}
           </div>
-          <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+          <div className="mt-1 flex justify-between text-xs text-muted-foreground">
             <span>{fmtDay(days[0].day)}</span>
             <span>{fmtDay(days[days.length - 1].day)}</span>
           </div>
@@ -178,7 +179,7 @@ function Services({ services }: { services: SpendService[] }) {
           <div className="h-1.5 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary" style={{ width: `${max > 0 ? Math.max(1, (s.costUsd / max) * 100) : 0}%` }} />
           </div>
-          <div className="text-[11px] text-muted-foreground">{used(s)}</div>
+          <div className="text-xs text-muted-foreground">{used(s)}</div>
         </li>
       ))}
     </ul>
@@ -198,19 +199,19 @@ function AccountRow({ u }: { u: SpendUser }) {
         ) : (
           <span className="font-medium">No account</span>
         )}
-        <div className="text-[11px] text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           {u.userId ? (u.email ? u.plan ?? "" : "Account deleted") : "Background work, sign-in pages"}
         </div>
       </Td>
       <Td className="whitespace-nowrap text-right tabular-nums">
         {usd(u.aiUsd)}
-        <div className="text-[11px] text-muted-foreground">{num(u.aiCalls)} calls · {compact(u.inTokens + u.outTokens)} tokens</div>
+        <div className="text-xs text-muted-foreground">{num(u.aiCalls)} calls · {compact(u.inTokens + u.outTokens)} tokens</div>
       </Td>
       <Td className="whitespace-nowrap text-right tabular-nums">
         {u.searches > 0 || u.searchUsd > 0 ? (
           <>
             {usd(u.searchUsd)}
-            <div className="text-[11px] text-muted-foreground">{num(u.searches)} {u.searches === 1 ? "search" : "searches"}</div>
+            <div className="text-xs text-muted-foreground">{num(u.searches)} {u.searches === 1 ? "search" : "searches"}</div>
           </>
         ) : <span className="text-muted-foreground">—</span>}
       </Td>
@@ -219,7 +220,7 @@ function AccountRow({ u }: { u: SpendUser }) {
         {u.mailboxes > 0 ? (
           <>
             {usd(u.nylasUsdMonth)}
-            <div className="text-[11px] text-muted-foreground">{u.mailboxes} {u.mailboxes === 1 ? "mailbox" : "mailboxes"}</div>
+            <div className="text-xs text-muted-foreground">{u.mailboxes} {u.mailboxes === 1 ? "mailbox" : "mailboxes"}</div>
           </>
         ) : <span className="text-muted-foreground">—</span>}
       </Td>
@@ -236,6 +237,7 @@ function Body({ data }: { data: SpendView }) {
   const p = data.prices;
   const lateStart = data.since != null && data.since > data.from;
   const showNoAccount = data.noAccount.totalUsd > 0;
+  const [tab, setTab] = useTab(["overview", "ai", "accounts", "prices"]);
 
   return (
     <>
@@ -257,6 +259,18 @@ function Body({ data }: { data: SpendView }) {
         <Stat label="Nylas a month" value={usd(data.nylas.monthUsd)} sub={`${num(data.nylas.mailboxes)} ${data.nylas.mailboxes === 1 ? "mailbox" : "mailboxes"} connected`} />
       </div>
 
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Day by day" },
+          { id: "ai", label: "What the AI was used for" },
+          { id: "accounts", label: "Who spent the most" },
+          { id: "prices", label: "Prices used" },
+        ]}
+      />
+
+      {tab === "overview" && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <Section title="Spend per day">
@@ -267,7 +281,9 @@ function Body({ data }: { data: SpendView }) {
           <Services services={data.services} />
         </Section>
       </div>
+      )}
 
+      {tab === "ai" && (
       <Section title="AI by what it was for">
         {data.aiByPurpose.length === 0 ? (
           <Empty>No AI calls in this period.</Empty>
@@ -285,7 +301,7 @@ function Body({ data }: { data: SpendView }) {
                     <tr key={a.item} className="hover:bg-muted/30">
                       <Td>
                         <div className="max-w-[420px] truncate" title={a.item}>{prompt || tier}</div>
-                        {prompt && <div className="text-[11px] text-muted-foreground">{tier}</div>}
+                        {prompt && <div className="text-xs text-muted-foreground">{tier}</div>}
                       </Td>
                       <Td className="text-right tabular-nums">{num(a.calls)}</Td>
                       <Td className="text-right tabular-nums">{compact(a.inTokens)}</Td>
@@ -300,7 +316,9 @@ function Body({ data }: { data: SpendView }) {
           </div>
         )}
       </Section>
+      )}
 
+      {tab === "accounts" && (
       <Section title={data.accounts > data.byUser.length ? `Accounts (costliest ${data.byUser.length} of ${num(data.accounts)})` : "Accounts"}>
         {data.byUser.length === 0 && !showNoAccount ? (
           <Empty>No spend in this period.</Empty>
@@ -318,7 +336,9 @@ function Body({ data }: { data: SpendView }) {
           </div>
         )}
       </Section>
+      )}
 
+      {tab === "prices" && (
       <Section title="Prices used">
         <div className="space-y-2 p-4 text-xs text-muted-foreground">
           <p>
@@ -326,15 +346,16 @@ function Body({ data }: { data: SpendView }) {
             Exa's cost is the one Exa reports for each search. Nylas is counted per mailbox connected now, a month each.
           </p>
           <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-            <li>AI: {usd(p.aiInPerMillion)} in, {usd(p.aiOutPerMillion)} out per million tokens <code className="text-[10px]">ai.pricing.*</code></li>
-            <li>Embeddings: {usd(p.embeddingPerMillionTokens)} per million tokens <code className="text-[10px]">SPEND_EMBEDDING_PER_MILLION_TOKENS</code></li>
-            <li>Google search (Serper): {usd(p.serperPerSearch)} a search <code className="text-[10px]">SPEND_SERPER_PER_SEARCH</code></li>
-            <li>Interview listening: {usd(p.deepgramSttPerMinute)} a minute <code className="text-[10px]">SPEND_DEEPGRAM_STT_PER_MINUTE</code></li>
-            <li>Interviewer voice: {usd(p.deepgramTtsPerThousandChars)} per 1,000 characters <code className="text-[10px]">SPEND_DEEPGRAM_TTS_PER_THOUSAND_CHARS</code></li>
-            <li>Nylas: {usd(p.nylasPerMailboxMonth)} a mailbox a month <code className="text-[10px]">SPEND_NYLAS_PER_MAILBOX</code></li>
+            <li>AI: {usd(p.aiInPerMillion)} in, {usd(p.aiOutPerMillion)} out per million tokens <code className="tech text-xs">ai.pricing.*</code></li>
+            <li>Embeddings: {usd(p.embeddingPerMillionTokens)} per million tokens <code className="tech text-xs">SPEND_EMBEDDING_PER_MILLION_TOKENS</code></li>
+            <li>Google search (Serper): {usd(p.serperPerSearch)} a search <code className="tech text-xs">SPEND_SERPER_PER_SEARCH</code></li>
+            <li>Interview listening: {usd(p.deepgramSttPerMinute)} a minute <code className="tech text-xs">SPEND_DEEPGRAM_STT_PER_MINUTE</code></li>
+            <li>Interviewer voice: {usd(p.deepgramTtsPerThousandChars)} per 1,000 characters <code className="tech text-xs">SPEND_DEEPGRAM_TTS_PER_THOUSAND_CHARS</code></li>
+            <li>Nylas: {usd(p.nylasPerMailboxMonth)} a mailbox a month <code className="tech text-xs">SPEND_NYLAS_PER_MAILBOX</code></li>
           </ul>
         </div>
       </Section>
+      )}
     </>
   );
 }
@@ -345,7 +366,7 @@ export function Spend() {
 
   return (
     <div className="space-y-4">
-      <PageTitle title="Spend" sub="What the app costs to run: AI tokens, searches, interview voice and mailboxes.">
+      <PageTitle title="Spend" >
         <Select label="Period" value={days} onChange={setDays} options={DAYS_OPTIONS} />
       </PageTitle>
 

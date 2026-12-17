@@ -337,7 +337,7 @@ export function UsageBar({ label, used, max, note }: { label: string; used: numb
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
         <div className={`h-full rounded-full ${pct > 90 ? "bg-red-500" : pct > 60 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${pct}%` }} />
       </div>
-      {note && <div className="mt-0.5 text-[11px] text-muted-foreground">{note}</div>}
+      {note && <div className="mt-0.5 text-xs text-muted-foreground">{note}</div>}
     </div>
   );
 }
@@ -376,7 +376,7 @@ export function DayColumns({ byDay }: { byDay: Record<string, number> }) {
           </div>
         ))}
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+      <div className="mt-1 flex justify-between text-xs text-muted-foreground">
         <span>{fmtDay(days[0])}</span>
         <span>{fmtDay(days[days.length - 1])}</span>
       </div>

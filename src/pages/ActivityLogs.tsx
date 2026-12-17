@@ -82,11 +82,11 @@ export function ActivityLogs() {
     <div className="space-y-4 animate-in fade-in duration-700">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Activity Streams</h1>
+          <h1 className="text-xl font-semibold">Resumes and emails</h1>
           <p className="text-sm text-muted-foreground">
             {tab === "resumes" 
-              ? `${filteredResumes.length} resume ingestion logs found` 
-              : `${filteredEmails.length} email transmission logs found`}
+              ? `${filteredResumes.length} resumes saved` 
+              : `${filteredEmails.length} emails sent`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -107,7 +107,7 @@ export function ActivityLogs() {
         </TabsList>
         
         <TabsContent value="resumes" className="space-y-4">
-          <Section title={`Resume ingestion logs (${filteredResumes.length})`} action={<ExportBtn />}>
+          <Section title={`Resumes saved (${filteredResumes.length})`} action={<ExportBtn />}>
             {isLoading ? (
                <div className="py-12 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : (
@@ -134,7 +134,7 @@ export function ActivityLogs() {
         </TabsContent>
 
         <TabsContent value="emails" className="space-y-4">
-          <Section title={`Email transmission logs (${filteredEmails.length})`} action={<ExportBtn />}>
+          <Section title={`Emails sent (${filteredEmails.length})`} action={<ExportBtn />}>
             {isLoading ? (
                <div className="py-12 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : (

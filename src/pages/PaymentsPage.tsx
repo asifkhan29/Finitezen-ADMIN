@@ -50,7 +50,7 @@ export function PaymentsPage() {
     return (
       <div className="h-[60vh] flex flex-col items-center justify-center text-muted-foreground gap-3">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <span className="text-sm font-medium tracking-widest uppercase text-[10px]">Syncing Billing Ledger...</span>
+        <span className="text-sm font-medium tracking-widest uppercase text-xs">Syncing Billing Ledger...</span>
       </div>
     );
   }
@@ -59,16 +59,16 @@ export function PaymentsPage() {
     <div className="space-y-4 animate-in fade-in duration-700">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Payments & Revenue</h1>
+          <h1 className="text-xl font-semibold">Payments</h1>
           <p className="text-sm text-muted-foreground">
-            {filtered.length} transactions · ${(data?.totalRevenue ?? 0).toFixed(2)} captured
+            {filtered.length} payments · ${(data?.totalRevenue ?? 0).toFixed(2)} taken in all
             {data?.transactions.some((t) => t.currency && t.currency.toUpperCase() !== "USD") && (
               <span title="Rupee and riyal payments are converted to US dollars at an approximate rate."> (US dollars, approximate)</span>
             )}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <SearchInput value={q} onChange={setQ} placeholder="Search by email or txn id" />
+          <SearchInput value={q} onChange={setQ} placeholder="Search by email or payment id" />
           <CountryFilter value={country} onChange={setCountry} />
           {/* <ExportBtn /> */}
         </div>
@@ -76,25 +76,25 @@ export function PaymentsPage() {
 
       <PaymentSwitches />
 
-      <Section title="Ledger History">
+      <Section title="Every payment and refund">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground bg-muted/40">
               <tr>
-                <Th>Txn ID</Th>
-                <Th>Payer</Th>
+                <Th className="tech">Payment id</Th>
+                <Th>Who paid</Th>
                 <Th>Country</Th>
-                <Th>Purchased Tier</Th>
+                <Th>What for</Th>
                 <Th>Status</Th>
                 <Th>Amount</Th>
-                <Th>Timestamp</Th>
+                <Th>When</Th>
                 <Th className="text-right">Receipt</Th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {filtered.map((p) => (
                 <tr key={p.txnId} className="hover:bg-muted/10 transition-colors">
-                  <Td className="font-mono text-xs text-muted-foreground truncate max-w-[120px]" title={p.txnId}>
+                  <Td className="tech font-mono text-xs text-muted-foreground truncate max-w-[120px]" title={p.txnId}>
                     {p.txnId}
                   </Td>
                   <Td className="font-medium">{p.payer}</Td>

@@ -48,7 +48,7 @@ export function NylasMonitor() {
     return (
       <div className="h-[60vh] flex flex-col items-center justify-center text-muted-foreground gap-3">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <span className="text-sm font-medium tracking-widest uppercase text-[10px]">Verifying Active Webhooks...</span>
+        <span className="text-sm font-medium tracking-widest uppercase text-xs">Verifying Active Webhooks...</span>
       </div>
     );
   }
@@ -57,11 +57,11 @@ export function NylasMonitor() {
     <div className="space-y-4 animate-in fade-in duration-700">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Email & Nylas Integrations</h1>
-          <p className="text-sm text-muted-foreground">Connected mailbox grants across the workspace.</p>
+          <h1 className="text-xl font-semibold">Mailboxes</h1>
+          <p className="text-sm text-muted-foreground">Every mailbox people have connected.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <SearchInput value={q} onChange={setQ} placeholder="Search by mailbox, HR ID, or email" />
+          <SearchInput value={q} onChange={setQ} placeholder="Search by mailbox or email" />
           <CountryFilter value={country} onChange={setCountry} />
           {/* <ExportBtn /> */}
         </div>
@@ -79,20 +79,20 @@ export function NylasMonitor() {
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground bg-muted/40">
               <tr>
-                <Th>Grant ID</Th>
-                <Th>HR Owner</Th>
-                <Th>Connected Mailbox</Th>
+                <Th className="tech">Nylas id</Th>
+                <Th>Account</Th>
+                <Th>Mailbox</Th>
                 <Th>Country</Th>
                 <Th>Status</Th>
-                <Th>Connected At</Th>
+                <Th>Connected</Th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {filtered.map((g) => (
                 <tr key={g.grantId} className="hover:bg-muted/10 transition-colors">
-                  <Td className="font-mono text-xs text-muted-foreground">{g.grantId}</Td>
+                  <Td className="tech font-mono text-xs text-muted-foreground">{g.grantId}</Td>
                   <Td>
-                    <div className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wider font-mono">
+                    <div className="tech text-xs text-muted-foreground mt-0.5 uppercase tracking-wider font-mono">
                       ID: {g.hrId}
                     </div>
                   </Td>

@@ -1,3 +1,4 @@
+import { Explain } from "@/components/admin/guide";
 import { useState } from "react";
 import { ChevronDown, Pencil, Plus, Trash2, Users as UsersIcon } from "lucide-react";
 import { Pill } from "@/components/admin/primitives";
@@ -62,6 +63,7 @@ export function Plans() {
   const [saleFor, setSaleFor] = useState<PlanView | null>(null);
   const [adding, setAdding] = useState(false);
   const [deleteFor, setDeleteFor] = useState<PlanView | null>(null);
+  const [razorpayFor, setRazorpayFor] = useState<PlanView | null>(null);
   const toast = useToast();
 
   const replace = (p: PlanView) => setData((all) => (all || []).map((x) => (x.planKey === p.planKey ? p : x)));
@@ -69,12 +71,19 @@ export function Plans() {
   const sold = all.filter((p) => !p.retired);
   const retired = all.filter((p) => p.retired);
   const card = (p: PlanView) => (
-    <PlanCard key={p.planKey} p={p} onEdit={() => setEditing(p)} onSale={() => setSaleFor(p)} onDelete={() => setDeleteFor(p)} />
+    <PlanCard
+      key={p.planKey}
+      p={p}
+      onEdit={() => setEditing(p)}
+      onSale={() => setSaleFor(p)}
+      onDelete={() => setDeleteFor(p)}
+      onRazorpay={() => setRazorpayFor(p)}
+    />
   );
 
   return (
     <div className="space-y-4">
-      <PageTitle title="Plans" sub="Names, prices and whether each plan can be bought. Limits are set in code and shown here to read.">
+      <PageTitle title="Plans">
         <Btn tone="primary" onClick={() => setAdding(true)}>
           <Plus className="h-3.5 w-3.5" /> Add a plan
         </Btn>
@@ -129,6 +138,24 @@ export function Plans() {
             })
           }
           onClose={() => setSaleFor(null)}
+        />
+      )}
+      {razorpayFor && (
+        <Confirm
+          title={`Make India's Razorpay plans for ${razorpayFor.name || PLAN_LABEL[razorpayFor.planKey]}?`}
+          body={<RazorpayPlansBody p={razorpayFor} />}
+          confirmLabel="Make plans"
+          onConfirm={() =>
+            adminApi.makeRazorpayPlans(razorpayFor.planKey).then((p) => {
+              replace(p);
+              toast.show(`${p.name || PLAN_LABEL[p.planKey]} can now be paid through Razorpay in India.`);
+            })
+          }
+          onClose={() => {
+            // A failed second plan still saved the first one: show what is saved now.
+            reload();
+            setRazorpayFor(null);
+          }}
         />
       )}
       {adding && (
@@ -232,7 +259,7 @@ function RemovePlan({
                 label: `${t.name || PLAN_LABEL[t.planKey]}${t.added ? ` (works like ${t.baseName || PLAN_LABEL[t.baseTier || ""]})` : ""}`,
               }))}
             />
-            <span className="mt-1 block text-[11px] text-muted-foreground">
+            <span className="mt-1 block text-xs text-muted-foreground">
               They keep their end dates and aren&apos;t emailed. A smaller plan pauses any autopilot roles it can&apos;t run.
             </span>
           </label>
@@ -323,7 +350,7 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
         <label className="block min-w-0 sm:col-span-2">
           <span className="text-xs font-medium text-muted-foreground">Works like (its limits)</span>
           <Select label="Works like" value={base} onChange={setBase} options={BASES} className="mt-1 w-full text-sm" />
-          <span className="mt-1 block text-[11px] text-muted-foreground">
+          <span className="mt-1 block text-xs text-muted-foreground">
             The same mailboxes, sign-ins, autopilot and credits as that plan.
           </span>
         </label>
@@ -343,8 +370,43 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
   );
 }
 
-function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => void; onSale: () => void; onDelete: () => void }) {
+/** India's price still needs a Razorpay plan: monthly, or yearly when it has a price per year. */
+function razorpayPlansMissing(p: PlanView): { monthly: boolean; yearly: boolean } {
+  const r = p.regionalPrices?.IN;
+  if (p.planKey === "FREE" || !r || !r.amountCents || (r.currency || "").toLowerCase() !== "inr") return { monthly: false, yearly: false };
+  return { monthly: !r.razorpayPlanId, yearly: !!r.yearlyAmountCents && !r.yearlyRazorpayPlanId };
+}
+
+function RazorpayPlansBody({ p }: { p: PlanView }) {
+  const r = p.regionalPrices?.IN;
+  const need = razorpayPlansMissing(p);
+  const parts = [
+    need.monthly && r?.amountCents ? `a monthly plan at ${money(r.amountCents, "inr")}` : null,
+    need.yearly && r?.yearlyAmountCents ? `a yearly plan at ${money(r.yearlyAmountCents, "inr")}` : null,
+  ].filter(Boolean);
+  return (
+    <div className="space-y-2">
+      <p>This makes {parts.join(" and ")} in your Razorpay account, then saves them on India's price here.</p>
+      <p>Nobody is charged. Razorpay can't change or delete a plan later, so check India's price is right first.</p>
+    </div>
+  );
+}
+
+function PlanCard({
+  p,
+  onEdit,
+  onSale,
+  onDelete,
+  onRazorpay,
+}: {
+  p: PlanView;
+  onEdit: () => void;
+  onSale: () => void;
+  onDelete: () => void;
+  onRazorpay: () => void;
+}) {
   const [open, setOpen] = useState(false);
+  const missing = razorpayPlansMissing(p);
   const free = p.planKey === "FREE";
   return (
     <div className="flex flex-col rounded-xl border bg-card p-4 shadow-[var(--shadow-card)]">
@@ -360,7 +422,7 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
           {p.subtitle && <p className="text-xs text-muted-foreground">{p.subtitle}</p>}
           {p.added && (
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Works like {p.baseName || PLAN_LABEL[p.baseTier || ""] || p.baseTier} · <span className="font-mono">{p.planKey}</span>
+              Works like {p.baseName || PLAN_LABEL[p.baseTier || ""] || p.baseTier} <span className="tech"> · <span className="font-mono">{p.planKey}</span></span>
             </p>
           )}
         </div>
@@ -394,12 +456,22 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1"><UsersIcon className="h-3.5 w-3.5" /> {num(p.subscribers)} on it now</span>
-        {!free && <span className="max-w-full truncate font-mono" title={p.stripePriceId || ""}>{p.stripePriceId || "no Stripe price"}</span>}
+        {!free && <span className="tech max-w-full truncate font-mono" title={p.stripePriceId || ""}>{p.stripePriceId || "no Stripe price"}</span>}
       </div>
       {!free && p.active && !p.onSale && (
         <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-          Switched on and shown on the website, but nobody can buy it until it has its Stripe price (and a Razorpay plan for India). Edit to paste them.
+          Switched on and shown on the website, but nobody can buy it until India's price has its Razorpay plan (or a
+          Stripe price is set). Make the Razorpay plans below, or edit to paste ids.
         </p>
+      )}
+      {!free && !p.retired && (missing.monthly || missing.yearly) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" data-razorpay-missing>
+          <span className="min-w-0 flex-1 text-amber-800 dark:text-amber-300">
+            India's {missing.monthly && missing.yearly ? "monthly and yearly prices have" : missing.monthly ? "monthly price has" : "yearly price has"} no
+            Razorpay plan, so India can't pay {missing.monthly ? "for it" : "yearly"}.
+          </span>
+          <Btn onClick={onRazorpay}>Make Razorpay plans</Btn>
+        </div>
       )}
 
       <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-3 inline-flex items-center gap-1 self-start text-xs font-medium text-primary hover:underline">
@@ -428,10 +500,10 @@ function PlanCard({ p, onEdit, onSale, onDelete }: { p: PlanView; onEdit: () => 
         )}
       </div>
       {(p.added || p.retired) && !p.deletable && p.notDeletableBecause && (
-        <p className="mt-2 text-[11px] text-muted-foreground">Can&apos;t be removed yet: {p.notDeletableBecause}</p>
+        <p className="mt-2 text-xs text-muted-foreground">Can&apos;t be removed yet: {p.notDeletableBecause}</p>
       )}
       {p.comingSoon && !p.active && (
-        <p className="mt-2 text-[11px] text-muted-foreground">Coming soon: you can name and price it, or give it to someone, but it can't go on sale until it opens.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Coming soon: you can name and price it, or give it to someone, but it can't go on sale until it opens.</p>
       )}
     </div>
   );
@@ -591,12 +663,12 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
         {!free && (
           <fieldset className="min-w-0 space-y-3 rounded-lg border p-3 sm:col-span-2">
             <legend className="px-1 text-xs font-medium text-muted-foreground">Prices by country (optional)</legend>
-            <p className="text-[11px] text-muted-foreground">
+            <Explain title="How country prices work">
               People who signed up in these countries see and pay this price. Everyone else, and anyone already paying in
               another currency, pays the main price. Each needs its own monthly Stripe price in that currency - or, for
               India, a Razorpay plan (UPI AutoPay, cards, netbanking), which is used first when the server has
               Razorpay keys. Leave a country empty to use the main price there.
-            </p>
+            </Explain>
             {COUNTRIES.map((c) => (
               <div key={c.code} className="grid grid-cols-1 gap-2 sm:grid-cols-[8rem_1fr_1fr] sm:items-start">
                 <div className="text-sm font-medium sm:pt-8">{c.label}</div>
@@ -661,7 +733,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     <label className="block min-w-0">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <div className="mt-1">{children}</div>
-      {hint && <span className="mt-1 block text-[11px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}
     </label>
   );
 }

@@ -142,7 +142,7 @@ function Desk({ kind }: { kind: FeedbackKind }) {
               </div>
             )}
 
-            <div className="mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <div className="mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span className="tabular-nums">{formatDate(f.ts)}</span>
               <span className="flex items-center gap-3">
                 {kind === "support" && f.email && (

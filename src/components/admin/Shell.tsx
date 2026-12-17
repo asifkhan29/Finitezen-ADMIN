@@ -3,7 +3,9 @@ import { Loading } from "./kit";
 import {
   LayoutDashboard, Users, FileText, Mail, MessageSquare, CreditCard, Gauge,
   LogOut, Moon, Sun, Menu, X, LogIn, Layers, BadgeCheck, Bot, LifeBuoy, ToggleRight, Receipt, SlidersHorizontal, Coins, Bell,
+  Code2,
 } from "lucide-react";
+import { PageGuide, useTechDetails } from "./guide";
 // Import from react-router-dom
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useDark } from "@/hooks/use-dark";
@@ -57,7 +59,10 @@ export function Shell() {
   const loc = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const title = flatNav.find((n) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)))?.label ?? "Admin";
+  const tech = useTechDetails();
+  const here = flatNav.find((n) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)));
+  const title = here?.label ?? "Admin";
+  const group = navGroups.find((g) => g.items.includes(here as NavItem))?.label;
 
   return (
     <div className="min-h-screen flex bg-background text-foreground relative">
@@ -74,7 +79,7 @@ export function Shell() {
             <div className="h-9 w-9 rounded-xl grid place-items-center text-sm font-bold text-primary-foreground shadow-[var(--shadow-glow)]" style={{ background: "var(--gradient-brand)" }}>F</div>
             <div>
               <div className="text-sm font-semibold tracking-tight">Finitezen AI</div>
-              <div className="text-[10px] text-muted-foreground">Admin</div>
+              <div className="text-xs text-muted-foreground">Admin</div>
             </div>
           </div>
           <button className="md:hidden p-1.5 rounded-md text-muted-foreground hover:bg-muted" onClick={() => setIsMobileMenuOpen(false)}>
@@ -85,7 +90,7 @@ export function Shell() {
         <nav className="flex-1 overflow-y-auto px-3 py-4 text-sm">
           {navGroups.map((g) => (
             <div key={g.label} className="mb-5">
-              <div className="px-2 mb-1.5 text-[10px] uppercase tracking-wider text-muted-foreground/70 font-medium">{g.label}</div>
+              <div className="px-2 mb-1.5 text-xs font-semibold text-muted-foreground">{g.label}</div>
               <div className="space-y-0.5">
                 {g.items.map((n) => (
                   <NavLink
@@ -131,23 +136,48 @@ export function Shell() {
       </aside>
 
       <main className="flex-1 min-w-0">
-        <header className="h-16 border-b px-4 sm:px-6 flex items-center justify-between bg-background/70 backdrop-blur-xl sticky top-0 z-10">
-          <div className="flex items-center gap-3">
-            <button className="md:hidden p-1.5 -ml-2 rounded-md text-muted-foreground hover:bg-muted" onClick={() => setIsMobileMenuOpen(true)}>
-              <Menu className="h-5 w-5" />
-            </button>
-            <span className="font-semibold tracking-tight">{title}</span>
+        <header className="sticky top-0 z-10 border-b bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-3">
+              <button
+                className="md:hidden -ml-2 mt-0.5 rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+                onClick={() => setIsMobileMenuOpen(true)}
+                aria-label="Open the menu"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-2">
+                  {group && group !== "Overview" && <span className="hidden text-xs text-muted-foreground sm:inline">{group} ›</span>}
+                  <span className="text-base font-semibold tracking-tight">{title}</span>
+                </div>
+                <PageGuide pathname={loc.pathname} />
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                onClick={tech.toggle}
+                aria-pressed={tech.on}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition ${
+                  tech.on ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+                title="Show ids and codes, like Stripe and Razorpay ids. Most people never need them."
+              >
+                <Code2 className="h-4 w-4" />
+                <span className="hidden lg:inline">{tech.on ? "Hide technical details" : "Show technical details"}</span>
+              </button>
+              <button
+                onClick={toggle}
+                className="p-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label={dark ? "Light mode" : "Dark mode"}
+                title={dark ? "Light mode" : "Dark mode"}
+              >
+                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
-          <button
-            onClick={toggle}
-            className="p-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label={dark ? "Light mode" : "Dark mode"}
-            title={dark ? "Light mode" : "Dark mode"}
-          >
-            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
         </header>
-        <div className="p-4 sm:p-6 max-w-[1600px] mx-auto">
+        <div className="p-4 sm:p-6 max-w-[1400px] mx-auto">
           {/* the page loads here; the sidebar stays put meanwhile */}
           <Suspense fallback={<Loading />}>
             <Outlet />

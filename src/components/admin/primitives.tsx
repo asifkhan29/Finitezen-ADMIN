@@ -45,7 +45,7 @@ export function Stat({
         <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: "var(--gradient-brand)" }} />
       )}
       <div className="flex items-start justify-between gap-3">
-        <div className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">{label}</div>
+        <div className="text-xs uppercase tracking-wider text-muted-foreground font-medium">{label}</div>
         {Icon && (
           <div className="h-8 w-8 rounded-lg grid place-items-center bg-accent text-accent-foreground">
             <Icon className="h-4 w-4" />
@@ -55,7 +55,7 @@ export function Stat({
       <div className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">{value}</div>
       <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
         {delta && (
-          <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${delta.up ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-red-500/10 text-red-700 dark:text-red-400"}`}>
+          <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium ${delta.up ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-red-500/10 text-red-700 dark:text-red-400"}`}>
             {delta.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
             {delta.value}
           </span>
@@ -86,7 +86,7 @@ export function Pill({ tone = "muted", children }: { tone?: "muted" | "ok" | "wa
     bad: "bg-red-500/10 text-red-700 dark:text-red-400",
     info: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${map}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${map}`}>{children}</span>;
 }
 
 export function ExportBtn() {
@@ -139,7 +139,7 @@ export function CountryPill({ c }: { c?: Country | string }) {
   const name = COUNTRY_NAME[c as Country] || c;
 
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium">
+    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
       <span>{flag}</span>
       <span>{name}</span>
     </span>

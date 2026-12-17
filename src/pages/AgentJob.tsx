@@ -57,7 +57,7 @@ export function AgentJob() {
         <Stat label="Started" value={fmtDay(j.createdAt)} sub={j.completedAt ? `finished ${fmtDay(j.completedAt)}` : `updated ${fmtDay(j.updatedAt)}`} />
         <Stat label="Candidates" value={num(j.candidates)} />
         <Stat label="AI cost (estimate)" value={`$${(j.estimatedAiCostUsd || 0).toFixed(2)}`} />
-        <Stat label="Job id" value={<span className="break-all font-mono text-xs">{j.id}</span>} />
+        <div className="tech"><Stat label="Job id" value={<span className="break-all font-mono text-xs">{j.id}</span>} /></div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -95,12 +95,12 @@ export function AgentJob() {
                   <tr key={c.id} className="hover:bg-muted/30">
                     <Td>
                       <div className="font-medium">{c.name || "—"}</div>
-                      <div className="max-w-[220px] truncate text-[11px] text-muted-foreground" title={c.email || ""}>{c.email}</div>
+                      <div className="max-w-[220px] truncate text-xs text-muted-foreground" title={c.email || ""}>{c.email}</div>
                     </Td>
                     <Td>
                       <div className="text-xs font-medium">{words(c.stage)}</div>
                       {(c.stageReason || c.disqualificationReason) && (
-                        <div className="max-w-[260px] text-[11px] text-muted-foreground">{c.disqualificationReason || c.stageReason}</div>
+                        <div className="max-w-[260px] text-xs text-muted-foreground">{c.disqualificationReason || c.stageReason}</div>
                       )}
                     </Td>
                     <Td className="tabular-nums">{c.matchScore != null ? Math.round(c.matchScore) : "—"}</Td>
@@ -114,7 +114,7 @@ export function AgentJob() {
         )}
       </Section>
 
-      <Section title="What the agent did" action={<span className="text-[11px] text-muted-foreground">last 100 actions</span>}>
+      <Section title="What the agent did" action={<span className="text-xs text-muted-foreground">last 100 actions</span>}>
         {data.activity.length === 0 ? (
           <Empty>Nothing yet.</Empty>
         ) : (

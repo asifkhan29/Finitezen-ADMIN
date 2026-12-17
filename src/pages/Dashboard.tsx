@@ -53,7 +53,7 @@ export function Dashboard() {
         <div className="pointer-events-none absolute inset-0 opacity-30 [background:radial-gradient(40%_60%_at_80%_20%,white,transparent_60%)]" />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium backdrop-blur">
+            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium backdrop-blur">
               <Sparkles className="h-3 w-3" /> Welcome back
             </div>
             <h1 className="text-2xl font-semibold tracking-tight">Finitezen at a glance</h1>
@@ -79,7 +79,7 @@ export function Dashboard() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Section title="People on each plan" action={<Link to="/subscriptions" className="text-[11px] text-primary hover:underline">Subscriptions</Link>}>
+            <Section title="People on each plan" action={<Link to="/subscriptions" className="text-xs text-primary hover:underline">Subscriptions</Link>}>
               <div className="space-y-4 p-5">
                 <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
                   {plans.map((r) => (
@@ -107,7 +107,7 @@ export function Dashboard() {
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: "var(--gradient-brand)" }} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate"><span className="font-medium">{a.who}</span> <span className="text-muted-foreground">— {a.action}</span></div>
-                        <div className="text-[11px] tabular-nums text-muted-foreground">{a.ts}</div>
+                        <div className="text-xs tabular-nums text-muted-foreground">{a.ts}</div>
                       </div>
                     </li>
                   ))
@@ -121,7 +121,7 @@ export function Dashboard() {
           {p && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <div className="lg:col-span-2">
-                <Section title={`Sign-ins per day (last ${p.days} days)`} action={<Link to="/sign-ins" className="text-[11px] text-primary hover:underline">All sign-ins</Link>}>
+                <Section title={`Sign-ins per day (last ${p.days} days)`} action={<Link to="/sign-ins" className="text-xs text-primary hover:underline">All sign-ins</Link>}>
                   <div className="p-4"><DayColumns byDay={p.activeUsers.byDay} /></div>
                 </Section>
               </div>
@@ -172,7 +172,7 @@ function PlatformCard({
 function Item({ icon: Icon, k, v }: { icon: any; k: string; v: React.ReactNode }) {
   return (
     <div className="rounded-lg border bg-muted/30 p-3">
-      <dt className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Icon className="h-3.5 w-3.5" /> {k}</dt>
+      <dt className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" /> {k}</dt>
       <dd className="mt-1 text-lg font-semibold tabular-nums">{v}</dd>
     </div>
   );

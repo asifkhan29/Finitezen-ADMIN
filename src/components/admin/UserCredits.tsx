@@ -130,12 +130,12 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                     <Td>{fmtDate(t.paidAt ?? t.createdAt)}</Td>
                     <Td>
                       {t.packName} · {fmtCredits(t.credits)} credits
-                      <div className="text-[11px] text-muted-foreground">{t.provider}</div>
+                      <div className="text-xs text-muted-foreground">{t.provider}</div>
                     </Td>
                     <Td>
                       {t.amountShown}
                       {t.refundedMinor > 0 && (
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {(t.refundedMinor / 100).toLocaleString()} {t.currency} refunded
                         </div>
                       )}
@@ -183,7 +183,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                     <Td>
                       {c.feature}
                       {c.units > 1 ? ` × ${c.units}` : ""}
-                      {c.ref && <div className="truncate text-[11px] text-muted-foreground" title={c.ref}>{c.ref}</div>}
+                      {c.ref && <div className="truncate text-xs text-muted-foreground" title={c.ref}>{c.ref}</div>}
                     </Td>
                     <Td className="text-right tabular-nums">{fmtCredits(c.credits)}</Td>
                     <Td className="text-right tabular-nums">{c.refunded > 0 ? fmtCredits(c.refunded) : ""}</Td>
@@ -213,8 +213,8 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                   </Td>
                   <Td>
                     {h.feature ?? h.source ?? ""}
-                    {h.note && <div className="text-[11px] text-muted-foreground">{h.note}</div>}
-                    {h.actor && <div className="text-[11px] text-muted-foreground">by {h.actor}</div>}
+                    {h.note && <div className="text-xs text-muted-foreground">{h.note}</div>}
+                    {h.actor && <div className="text-xs text-muted-foreground">by {h.actor}</div>}
                   </Td>
                   <Td className="text-right tabular-nums">
                     {h.amount > 0 ? "+" : ""}

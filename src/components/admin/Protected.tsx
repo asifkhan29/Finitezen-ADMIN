@@ -23,7 +23,7 @@ const SystemLoader = () => {
             <div className="text-sm font-semibold tracking-tight">
               Finitezen AI
             </div>
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               Admin Console
             </div>
           </div>

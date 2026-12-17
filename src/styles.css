@@ -157,3 +157,9 @@
     color: var(--color-foreground);
   }
 }
+
+/* Ids and codes (Stripe and Razorpay ids, plan keys, IPs) show only with
+   "Show technical details" on in the top bar. See components/admin/guide.tsx. */
+html:not(.show-tech) .tech {
+  display: none !important;
+}

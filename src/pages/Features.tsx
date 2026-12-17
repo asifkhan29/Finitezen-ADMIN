@@ -44,10 +44,7 @@ export function Features() {
 
   return (
     <div className="space-y-4">
-      <PageTitle
-        title="Features"
-        sub="Open a feature to everyone, keep it for test users, or close it. A change applies within ten seconds, with no deploy."
-      />
+      <PageTitle title="Features" />
 
       <Section title="Who can use what">
         <ul className="divide-y" data-features>

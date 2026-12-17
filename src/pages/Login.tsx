@@ -47,7 +47,7 @@ export function Login() {
           <div className="h-10 w-10 rounded-xl grid place-items-center text-sm font-bold text-primary-foreground shadow-[var(--shadow-glow)]" style={{ background: "var(--gradient-brand)" }}>F</div>
           <div>
             <div className="text-sm font-semibold tracking-tight">Finitezen AI</div>
-            <div className="text-[11px] text-muted-foreground">Admin Console</div>
+            <div className="text-xs text-muted-foreground">Admin Console</div>
           </div>
         </div>
         <h1 className="text-lg font-semibold">Welcome back</h1>

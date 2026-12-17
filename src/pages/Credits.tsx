@@ -1,3 +1,4 @@
+import { Explain, Tabs, useTab, type TabDef } from "@/components/admin/guide";
 import { Fragment, useMemo, useState } from "react";
 import { AlertTriangle, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Pill, Section, Td, Th } from "@/components/admin/primitives";
@@ -18,18 +19,27 @@ import { Btn, Confirm, Dialog, ErrorBox, fmtDate, inputCls, Loading, PageTitle, 
 /* CREDITS: the whole price list in one place.
 
    Settings      credits on or off, Free's monthly credits, the profile bonus,
-                 mailbox warning and grace days, the "running low" line
-   Prices        each feature's credits (and a country's own), its cost to us,
-                 and the margin at the cheapest credit we sell in each country
+                 mailbox warning and grace days, the "running low" line, how
+                 many tokens of AI work make a credit, and what a top-up
+                 credit costs in India
+   Prices        each feature's credits (India's own if set), its cost to us,
+                 and the margin at the cheapest credit we sell. AI work is
+                 billed by tokens: its number is only the balance needed to
+                 start one
    Plans         monthly credits and included mailboxes per plan
-   Packs         top-ups: add, change, take off sale, delete
+   Packs         top-ups: add, change, take off sale, delete. Their price is
+                 credits x the top-up rate, with GST, paid as a one-time
+                 Razorpay order, so no Razorpay plan or price id is needed
+
+   Plans and top-ups are sold in India only for now; other countries see
+   "coming soon" and can still use the free trial.
 
    Every change applies within seconds, with no deploy. A change that would
    sell anything below cost is refused by the server; this page shows what
    would lose money and asks before saving it anyway. */
 
-const COUNTRIES = ["IN", "US", "SA"] as const;
-const CURRENCY_OF: Record<string, string> = { IN: "INR", US: "USD", SA: "SAR", DEFAULT: "USD" };
+/** Plans and top-ups are sold in India only for now. */
+const COUNTRIES = ["IN"] as const;
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const usd = (n: number) => `$${n < 0.1 ? n.toFixed(4) : n.toFixed(2)}`;
@@ -86,19 +96,59 @@ export function Credits() {
 
   return (
     <div className="space-y-5">
-      <PageTitle
-        title="Credits"
-        sub="What each thing costs, what each plan and top-up gives, and whether we make money on all of it."
-      >
+      <PageTitle title="Credits">
         <Btn onClick={reload} busy={loading}>Refresh</Btn>
       </PageTitle>
 
-      <Profit o={data} />
-      <Settings s={data.settings} onSaved={(s) => setData({ ...data, settings: s })} />
-      <Prices o={data} run={guarded.run} />
-      <Plans o={data} run={guarded.run} />
-      <Packs o={data} run={guarded.run} onChanged={setData} />
+      <CreditTabs
+        o={data}
+        profit={
+          <>
+            <Profit o={data} />
+            <AiBilling o={data} />
+          </>
+        }
+        prices={<Prices o={data} run={guarded.run} />}
+        plans={<Plans o={data} run={guarded.run} />}
+        packs={<Packs o={data} run={guarded.run} onChanged={setData} />}
+        settings={<Settings s={data.settings} onSaved={() => reload()} />}
+      />
       {guarded.node}
+    </div>
+  );
+}
+
+/** One part of the page at a time: the profit check first, because it says whether anything loses money. */
+function CreditTabs({
+  o,
+  profit,
+  prices,
+  plans,
+  packs,
+  settings,
+}: {
+  o: CreditsOverview;
+  profit: React.ReactNode;
+  prices: React.ReactNode;
+  plans: React.ReactNode;
+  packs: React.ReactNode;
+  settings: React.ReactNode;
+}) {
+  const losses = o.economics.losses.length;
+  const tabs: TabDef[] = [
+    { id: "profit", label: "Profit check", badge: losses ? `${losses} at a loss` : undefined, alert: losses > 0 },
+    { id: "prices", label: "What features cost" },
+    { id: "plans", label: "Credits in each plan" },
+    { id: "packs", label: "Top-up packs" },
+    { id: "settings", label: "Settings" },
+  ];
+  const [tab, setTab] = useTab(tabs.map((t) => t.id));
+  return (
+    <div className="space-y-4">
+      <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="space-y-5">
+        {tab === "profit" ? profit : tab === "prices" ? prices : tab === "plans" ? plans : tab === "packs" ? packs : settings}
+      </div>
     </div>
   );
 }
@@ -140,10 +190,44 @@ function Profit({ o }: { o: CreditsOverview }) {
             Thin margin (under the warning line): {warn.map((m) => `${m.feature} in ${m.country} (${pct(m.margin)})`).join(", ")}.
           </p>
         )}
-        <p className="text-xs text-muted-foreground">
-          A credit is worth the least when bought in the cheapest plan or pack per credit in a country. Every price is
-          checked against that, so a feature makes money however its credits were bought.
-        </p>
+        <Explain>
+          <p>
+            A credit is worth the least when bought in the cheapest plan or pack per credit in a country. Every price is
+            checked against that, so a feature makes money however its credits were bought.
+          </p>
+        </Explain>
+      </div>
+    </Section>
+  );
+}
+
+// ── how AI work and top-ups are priced ───────────────────────────────────
+
+function AiBilling({ o }: { o: CreditsOverview }) {
+  const ai = o.ai;
+  const top = o.topUps;
+  if (!ai && !top) return null;
+  return (
+    <Section title="How AI work and top-ups are priced">
+      <div className="grid gap-3 p-4 text-sm sm:grid-cols-2">
+        {ai && (
+          <div className="rounded-lg border p-3" data-ai-billing>
+            <p className="text-xs text-muted-foreground">One credit of AI work</p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">{ai.tokensPerCredit.toLocaleString()} tokens</p>
+            <p className="text-xs text-muted-foreground">
+              Output tokens count {ai.outputTokenWeight}x. At worst a credit costs us {usd(ai.worstCostPerCreditUsd)}.
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">{ai.about}</p>
+          </div>
+        )}
+        {top && (
+          <div className="rounded-lg border p-3" data-top-up-rate>
+            <p className="text-xs text-muted-foreground">One top-up credit in India</p>
+            <p className="mt-1 text-lg font-semibold tabular-nums">₹{(top.paisePerCredit / 100).toFixed(2)}</p>
+            <p className="text-xs text-muted-foreground">GST ({top.gstPercent}%) included.</p>
+            <p className="mt-2 text-xs text-muted-foreground">{top.about}</p>
+          </div>
+        )}
       </div>
     </Section>
   );
@@ -160,24 +244,64 @@ const SETTING_FIELDS: { key: keyof CreditSettings; label: string; help: string }
   { key: "lowBalanceCredits", label: "Running low at", help: "Credits left when we email (a tenth of the plan's at most)." },
 ];
 
+/** AI billing and the top-up rate: each with the limits the server checks. */
+const RATE_FIELDS: {
+  key: "tokensPerCredit" | "outputTokenWeight" | "topUpPaisePerCredit";
+  label: string;
+  help: string;
+  min: number;
+  max: number;
+  step: number;
+  /** Shown and typed in rupees, stored in paise. */
+  rupees?: boolean;
+}[] = [
+  {
+    key: "tokensPerCredit",
+    label: "Tokens per credit",
+    help: "Weighted tokens of AI work that make one credit (1,000 to 1,000,000). Fewer tokens: AI work uses more credits.",
+    min: 1000,
+    max: 1_000_000,
+    step: 500,
+  },
+  {
+    key: "outputTokenWeight",
+    label: "Output token weight",
+    help: "How many input tokens one output token counts as (1 to 20). Cerebras charges about twice as much for output.",
+    min: 1,
+    max: 20,
+    step: 0.1,
+  },
+  {
+    key: "topUpPaisePerCredit",
+    label: "Top-up price per credit (₹, GST included)",
+    help: "What a top-up credit costs in India (₹0.10 to ₹1,000). Every pack's price follows it.",
+    min: 0.1,
+    max: 1000,
+    step: 0.05,
+    rupees: true,
+  },
+];
+
 function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettings) => void }) {
   const [form, setForm] = useState<CreditSettings>(s);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
+  const [loss, setLoss] = useState<string | null>(null);
   const toast = useToast();
   const dirty = JSON.stringify(form) !== JSON.stringify(s);
 
-  const save = async () => {
+  const save = async (allowLoss = false) => {
     setBusy(true);
     setErr(null);
     try {
-      const saved = await adminCreditsApi.saveSettings(form);
-      onSaved(saved);
+      const saved = await adminCreditsApi.saveSettings({ ...form, allowLoss });
       setForm(saved);
-      toast.show("Settings saved.");
+      onSaved(saved);
+      toast.show(allowLoss ? "Settings saved, at a loss." : "Settings saved.");
     } catch (e) {
-      setErr((e as Error).message);
+      if (!allowLoss && isLossRefusal(e)) setLoss((e as Error).message);
+      else setErr((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -187,7 +311,7 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
     <Section
       title="Settings"
       action={
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {s.updatedAt ? `Changed ${fmtDate(s.updatedAt)}${s.updatedBy ? ` by ${s.updatedBy}` : ""}` : "Defaults"}
         </span>
       }
@@ -219,9 +343,36 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
             </label>
           ))}
         </div>
+        <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
+          {RATE_FIELDS.map((f) => {
+            const raw = Number(form[f.key] ?? 0);
+            const shown = f.rupees ? raw / 100 : raw;
+            return (
+              <label key={f.key} className="space-y-1 text-sm">
+                <span className="font-medium">{f.label}</span>
+                <input
+                  className={inputCls}
+                  type="number"
+                  min={f.min}
+                  max={f.max}
+                  step={f.step}
+                  value={shown}
+                  data-setting={f.key}
+                  onChange={(e) => {
+                    const n = Number(e.target.value) || 0;
+                    const stored =
+                      f.key === "outputTokenWeight" ? Math.round(n * 100) / 100 : f.rupees ? Math.round(n * 100) : Math.round(n);
+                    setForm({ ...form, [f.key]: stored });
+                  }}
+                />
+                <span className="block text-xs text-muted-foreground">{f.help}</span>
+              </label>
+            );
+          })}
+        </div>
         {err && <ErrorBox message={err} />}
         <div className="flex gap-2">
-          <Btn tone="primary" onClick={save} busy={busy} disabled={!dirty}>
+          <Btn tone="primary" onClick={() => save()} busy={busy} disabled={!dirty}>
             Save settings
           </Btn>
           {dirty && <Btn onClick={() => setForm(s)}>Undo</Btn>}
@@ -235,6 +386,21 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
           confirmLabel="Turn off (then save)"
           onConfirm={async () => setForm({ ...form, enabled: false })}
           onClose={() => setConfirmOff(false)}
+        />
+      )}
+      {loss && (
+        <Confirm
+          title="This sells at a loss"
+          danger
+          body={
+            <>
+              <p>{loss.replace(" Send allowLoss to save it anyway.", "")}</p>
+              <p className="mt-2">Save it anyway? Every sale of it loses money until it changes back.</p>
+            </>
+          }
+          confirmLabel="Save at a loss"
+          onConfirm={async () => save(true)}
+          onClose={() => setLoss(null)}
         />
       )}
       {toast.node}
@@ -261,7 +427,11 @@ function Prices({ o, run }: { o: CreditsOverview; run: Run }) {
   }, [o.features]);
 
   return (
-    <Section title="What each thing costs" action={<span className="text-[11px] text-muted-foreground">credits per unit</span>}>
+    <Section title="What each thing costs" action={<span className="text-xs text-muted-foreground">credits per unit</span>}>
+      <p className="px-4 pt-3 text-xs text-muted-foreground">
+        Users never see this list. AI work marked "billed by tokens" is charged for the tokens it really uses, at the
+        rate in Settings; its number here is only the balance a user needs before it starts.
+      </p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -292,7 +462,12 @@ function Prices({ o, run }: { o: CreditsOverview; run: Run }) {
                       </Td>
                       <Td className="text-right tabular-nums">
                         {fmtCredits(f.credits)}
-                        {f.changed && <div className="text-[11px] text-muted-foreground">default {fmtCredits(f.defaultCredits)}</div>}
+                        {f.billing === "TOKENS" && (
+                          <div className="text-xs text-muted-foreground" data-billed-by-tokens>
+                            billed by tokens · needed to start
+                          </div>
+                        )}
+                        {f.changed && <div className="text-xs text-muted-foreground">default {fmtCredits(f.defaultCredits)}</div>}
                       </Td>
                       <Td className="text-xs">
                         {Object.keys(f.countries).length
@@ -358,11 +533,17 @@ function PriceDialog({ f, run, onClose }: { f: FeatureRow; run: Run; onClose: ()
   return (
     <Dialog title={`${f.label}: credits ${f.unit}`} onClose={onClose}>
       <div className="space-y-3 text-sm">
+        {f.billing === "TOKENS" && (
+          <p className="rounded-md border bg-muted/40 p-2 text-xs">
+            This is AI work billed by the tokens it uses. The number below is only the balance a user needs to start
+            one; what it really costs follows "Tokens per credit" in Settings.
+          </p>
+        )}
         <label className="block space-y-1">
-          <span className="font-medium">Credits, everywhere</span>
+          <span className="font-medium">{f.billing === "TOKENS" ? "Credits needed to start" : "Credits, everywhere"}</span>
           <input className={inputCls} type="number" min={0} step={0.01} value={credits} onChange={(e) => setCredits(e.target.value)} />
         </label>
-        <p className="text-xs text-muted-foreground">A country's own price replaces it there. Blank: the price above.</p>
+        <p className="text-xs text-muted-foreground">India's own price replaces it there. Blank: the price above.</p>
         <div className="grid grid-cols-3 gap-2">
           {COUNTRIES.map((c) => (
             <label key={c} className="space-y-1">
@@ -416,7 +597,7 @@ function PriceDialog({ f, run, onClose }: { f: FeatureRow; run: Run; onClose: ()
 function Plans({ o, run }: { o: CreditsOverview; run: Run }) {
   const [editing, setEditing] = useState<PlanCredits | null>(null);
   return (
-    <Section title="What each plan gives" action={<span className="text-[11px] text-muted-foreground">every 30 days, when the plan is paid</span>}>
+    <Section title="What each plan gives" action={<span className="text-xs text-muted-foreground">every 30 days, when the plan is paid</span>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -504,7 +685,6 @@ const NEW_PACK: CreditPack = {
   description: "",
   credits: 200,
   validityDays: 90,
-  prices: {},
   active: false,
   sortOrder: 99,
 };
@@ -528,7 +708,7 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
               <Th>Pack</Th>
               <Th className="text-right">Credits</Th>
               <Th className="text-right">Lasts</Th>
-              <Th>Prices (before tax)</Th>
+              <Th>India price (GST incl.)</Th>
               <Th>On sale</Th>
               <Th> </Th>
             </tr>
@@ -542,10 +722,15 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
                 </Td>
                 <Td className="text-right tabular-nums">{fmtCredits(p.credits)}</Td>
                 <Td className="text-right tabular-nums">{p.validityDays} days</Td>
-                <Td className="text-xs">
-                  {Object.entries(p.prices ?? {})
-                    .map(([c, v]) => `${c} ${(v.amountMinor / 100).toLocaleString()} ${v.currency}`)
-                    .join(" · ") || "—"}
+                <Td className="text-xs" data-pack-price>
+                  {p.india ? (
+                    <>
+                      <div className="font-medium">{p.india.shown}</div>
+                      {p.india.taxNote && <div className="text-muted-foreground">{p.india.taxNote}</div>}
+                    </>
+                  ) : (
+                    "—"
+                  )}
                 </Td>
                 <Td>{p.active ? <Pill tone="ok">On sale</Pill> : <Pill>Off sale</Pill>}</Td>
                 <Td className="whitespace-nowrap text-right">
@@ -560,10 +745,19 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
         </table>
       </div>
       <p className="px-4 pb-3 text-xs text-muted-foreground">
-        Indian prices are before 18% GST, which checkout adds. Taking a pack off sale keeps the credits people already
-        bought; deleting it does too.
+        A pack's price is its credits times the top-up rate in Settings, GST included, and is sold in India only. It is
+        paid as a one-time Razorpay order for that amount, so no Razorpay plan or price id is needed. Taking a pack off
+        sale keeps the credits people already bought; deleting it does too.
       </p>
-      {editing && <PackDialog start={editing.pack} isNew={editing.isNew} run={run} onClose={() => setEditing(null)} />}
+      {editing && (
+        <PackDialog
+          start={editing.pack}
+          isNew={editing.isNew}
+          run={run}
+          topUpPaise={o.topUps?.paisePerCredit ?? o.settings.topUpPaisePerCredit}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {deleting && (
         <Confirm
           title={`Delete ${deleting.name}?`}
@@ -578,13 +772,27 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
   );
 }
 
-function PackDialog({ start, isNew, run, onClose }: { start: CreditPack; isNew: boolean; run: Run; onClose: () => void }) {
+/** "200 credits sell for ₹400.00, GST included." from the top-up rate. */
+function packPriceLine(credits: number, paisePerCredit: number | undefined): string {
+  if (!paisePerCredit || !(credits > 0)) return "";
+  const rupees = (credits * paisePerCredit) / 100;
+  return `${fmtCredits(credits)} credits sell for ₹${rupees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, GST included.`;
+}
+
+function PackDialog({
+  start,
+  isNew,
+  run,
+  onClose,
+  topUpPaise,
+}: {
+  start: CreditPack;
+  isNew: boolean;
+  run: Run;
+  onClose: () => void;
+  topUpPaise?: number;
+}) {
   const [p, setP] = useState<CreditPack>(start);
-  const [prices, setPrices] = useState<Record<string, string>>(
-    Object.fromEntries(
-      [...COUNTRIES, "DEFAULT"].map((c) => [c, p.prices?.[c] ? String(p.prices[c].amountMinor / 100) : ""]),
-    ),
-  );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -593,14 +801,7 @@ function PackDialog({ start, isNew, run, onClose }: { start: CreditPack; isNew: 
     if (!/^[A-Z0-9_]{2,20}$/.test(code)) return setErr("Code: 2 to 20 capital letters, numbers or _.");
     if (!p.name.trim()) return setErr("Give it a name.");
     if (!(p.credits > 0)) return setErr("Credits must be more than 0.");
-    const out: Record<string, { amountMinor: number; currency: string }> = {};
-    for (const [c, v] of Object.entries(prices)) {
-      if (v.trim() === "") continue;
-      const amount = Number(v);
-      if (!(amount > 0)) return setErr(`${c}: a price above 0, or blank.`);
-      out[c] = { amountMinor: Math.round(amount * 100), currency: CURRENCY_OF[c] };
-    }
-    if (!Object.keys(out).length) return setErr("Add a price for at least one country.");
+    if (!(p.validityDays > 0)) return setErr("It has to last at least a day.");
     setBusy(true);
     setErr(null);
     try {
@@ -611,7 +812,6 @@ function PackDialog({ start, isNew, run, onClose }: { start: CreditPack; isNew: 
             description: p.description?.trim() || null,
             credits: p.credits,
             validityDays: p.validityDays,
-            prices: out,
             active: p.active,
             sortOrder: p.sortOrder,
             allowLoss,
@@ -649,21 +849,13 @@ function PackDialog({ start, isNew, run, onClose }: { start: CreditPack; isNew: 
           <span className="font-medium">Lasts (days)</span>
           <input className={inputCls} type="number" min={1} value={p.validityDays} onChange={(e) => setP({ ...p, validityDays: Math.floor(Number(e.target.value) || 0) })} />
         </label>
-        {[...COUNTRIES, "DEFAULT"].map((c) => (
-          <label key={c} className="space-y-1">
-            <span className="font-medium">
-              {c === "DEFAULT" ? "Everywhere else" : c} ({CURRENCY_OF[c]})
-            </span>
-            <input
-              className={inputCls}
-              type="number"
-              min={0}
-              step={0.01}
-              value={prices[c]}
-              onChange={(e) => setPrices({ ...prices, [c]: e.target.value })}
-            />
-          </label>
-        ))}
+        <div className="space-y-1 sm:col-span-2" data-pack-price-note>
+          <span className="font-medium">Price in India</span>
+          <p className="text-xs text-muted-foreground">
+            {packPriceLine(p.credits, topUpPaise)} Set by the top-up rate in Settings, so there is nothing to type here
+            and no Razorpay price id to add.
+          </p>
+        </div>
         <label className="space-y-1">
           <span className="font-medium">Order on the page</span>
           <input className={inputCls} type="number" value={p.sortOrder} onChange={(e) => setP({ ...p, sortOrder: Math.floor(Number(e.target.value) || 0) })} />

@@ -35,7 +35,7 @@ function LimitCell({ used, cap }: { used: number; cap: number }) {
           style={{ width: `${pct}%` }} 
         />
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground tabular-nums">
+      <div className="mt-1 flex justify-between text-xs text-muted-foreground tabular-nums">
         <span>{pct}% used</span>
         <span>{remaining.toLocaleString()} left</span>
       </div>
@@ -135,7 +135,7 @@ export function LimitsPage() {
                     <Link to={`/users/${u.userId}`} className="font-medium hover:underline text-primary truncate max-w-[150px] block">
                       {u.name || "Unknown"}
                     </Link>
-                    <div className="text-[11px] text-muted-foreground truncate max-w-[150px]">{u.email}</div>
+                    <div className="text-xs text-muted-foreground truncate max-w-[150px]">{u.email}</div>
                   </td>
                   <td className="px-4 py-3 align-top"><CountryPill c={(u.country as Country) || "US"} /></td>
                   <td className="px-4 py-3 align-top">

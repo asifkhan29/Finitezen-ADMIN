@@ -31,7 +31,7 @@ export function Agent() {
 
   return (
     <div className="space-y-4">
-      <PageTitle title="Hiring agent" sub="Jobs on every account. Read only — the owner runs, pauses and approves them.">
+      <PageTitle title="Hiring agent" >
         <Select label="Period" value={days} onChange={setDays} options={DAYS_OPTIONS} />
       </PageTitle>
 
@@ -97,12 +97,12 @@ export function Agent() {
                   <tr key={j.id} className="hover:bg-muted/30">
                     <Td>
                       <Link to={`/agent/${j.id}`} className="font-medium hover:underline">{j.title || "Untitled job"}</Link>
-                      <div className="text-[11px] text-muted-foreground">{[j.market, words(j.decisionMode)].filter((x) => x && x !== "—").join(" · ")}</div>
+                      <div className="text-xs text-muted-foreground">{[j.market, words(j.decisionMode)].filter((x) => x && x !== "—").join(" · ")}</div>
                     </Td>
                     <Td><Link to={`/users/${j.ownerUserId}`} className="block max-w-[200px] truncate hover:underline" title={j.ownerEmail || ""}>{j.ownerEmail || j.ownerUserId}</Link></Td>
                     <Td>
                       <Pill tone={jobTone(j.status)}>{words(j.status)}</Pill>
-                      {j.pauseReason && <div className="mt-1 max-w-[180px] truncate text-[11px] text-muted-foreground" title={j.pauseReason}>{j.pauseReason}</div>}
+                      {j.pauseReason && <div className="mt-1 max-w-[180px] truncate text-xs text-muted-foreground" title={j.pauseReason}>{j.pauseReason}</div>}
                     </Td>
                     <Td className="tabular-nums">{num(j.candidates)}</Td>
                     <Td className="whitespace-nowrap tabular-nums">{num(j.outreachSpent)} / {num(j.outreachGranted)}</Td>

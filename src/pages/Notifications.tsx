@@ -1,17 +1,41 @@
-import { useState } from "react";
-import { Bell, Mail, RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, Mail, Megaphone, Pencil, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 
 import { Pill, Section } from "@/components/admin/primitives";
+import { Tabs, useTab } from "@/components/admin/guide";
 import {
   adminApi,
+  type Announcement,
+  type AnnouncementDraft,
   type NotificationRow,
   type NotificationSetting,
 } from "@/components/admin/api/adminApi";
-import { Btn, ErrorBox, inputCls, Loading, PageTitle, Select, num, useLoad, useToast } from "@/components/admin/kit";
+import {
+  Btn,
+  Confirm,
+  Dialog,
+  Empty,
+  ErrorBox,
+  fmtDate,
+  inputCls,
+  Loading,
+  PageTitle,
+  Select,
+  num,
+  useLoad,
+  useToast,
+} from "@/components/admin/kit";
 
 /**
- * ADMIN → NOTIFICATIONS. For each kind: in the app's bell, by email, or both;
- * how often; when (the reminders); and to which plans. Saved per kind, audited.
+ * ADMIN → NOTIFICATIONS.
+ *
+ *   Your notifications   ones the admin writes: to everyone or the plans picked,
+ *                        in the bell and/or by email. Drafts first, sent once;
+ *                        after sending the words can still change (in every bell)
+ *                        and it can be deleted (from every bell; emails stay sent).
+ *   The platform's own   for each kind: in the bell, by email, or both; how often;
+ *                        when (the reminders, whose title and text can be the
+ *                        admin's own); and to which plans. Saved per kind, audited.
  */
 
 const GROUPS: { key: NotificationRow["group"]; title: string }[] = [
@@ -31,6 +55,54 @@ const AUDIENCE_LABEL: Record<string, string> = {
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
+
+const MAX_TITLE = 120;
+const MAX_BODY = 1000;
+
+/** Plan pills: all on means everyone (an empty list). */
+function AudiencePills({
+  audiences,
+  value,
+  onChange,
+  disabled,
+}: {
+  audiences: string[];
+  value: string[];
+  onChange: (next: string[]) => void;
+  disabled?: boolean;
+}) {
+  const everyone = value.length === 0;
+  const toggle = (a: string) => {
+    const current = everyone ? [...audiences] : value;
+    const next = current.includes(a) ? current.filter((x) => x !== a) : [...current, a];
+    onChange(next.length === audiences.length ? [] : next);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-xs text-muted-foreground">Who gets it:</span>
+      {audiences.map((a) => {
+        const on = everyone || value.includes(a);
+        return (
+          <button
+            key={a}
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => toggle(a)}
+            className={`rounded-full border px-2.5 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              on ? "border-primary/50 bg-primary/10 font-medium" : "text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            {AUDIENCE_LABEL[a] ?? a}
+          </button>
+        );
+      })}
+      {everyone && <span className="text-xs text-muted-foreground">(everyone)</span>}
+    </div>
+  );
+}
+
+const audienceText = (a: string[]) => (a.length === 0 ? "Everyone" : a.map((x) => AUDIENCE_LABEL[x] ?? x).join(", "));
 
 function Toggle({ on, onChange, label, icon }: { on: boolean; onChange: (v: boolean) => void; label: string; icon: React.ReactNode }) {
   return (
@@ -54,14 +126,8 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const changed = JSON.stringify(s) !== JSON.stringify(row.setting);
-  const everyone = s.audience.length === 0;
 
   const set = (patch: Partial<NotificationSetting>) => setS((prev) => ({ ...prev, ...patch }));
-  const toggleAudience = (a: string) => {
-    const current = everyone ? [...audiences] : s.audience;
-    const next = current.includes(a) ? current.filter((x) => x !== a) : [...current, a];
-    set({ audience: next.length === audiences.length ? [] : next });
-  };
 
   const save = async () => {
     setBusy(true);
@@ -154,32 +220,44 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-xs text-muted-foreground">Who gets it:</span>
-        {audiences.map((a) => {
-          const on = everyone || s.audience.includes(a);
-          return (
-            <button
-              key={a}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggleAudience(a)}
-              className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                on ? "border-primary/50 bg-primary/10 font-medium" : "text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              {AUDIENCE_LABEL[a] ?? a}
-            </button>
-          );
-        })}
-        {everyone && <span className="text-xs text-muted-foreground">(everyone)</span>}
-      </div>
+      <AudiencePills audiences={audiences} value={s.audience} onChange={(audience) => set({ audience })} />
+
+      {row.wordingEditable && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="block text-xs text-muted-foreground">
+            Title (empty for ours)
+            <input
+              value={s.title ?? ""}
+              maxLength={MAX_TITLE}
+              onChange={(e) => set({ title: e.target.value || null })}
+              className={`${inputCls} mt-1`}
+              placeholder="Our own title"
+            />
+          </label>
+          <label className="block text-xs text-muted-foreground">
+            Text (empty for ours)
+            <textarea
+              value={s.body ?? ""}
+              maxLength={MAX_BODY}
+              rows={2}
+              onChange={(e) => set({ body: e.target.value || null })}
+              className={`${inputCls} mt-1 resize-y`}
+              placeholder="Our own text"
+            />
+          </label>
+        </div>
+      )}
 
       {error && <p className="text-xs text-red-600 dark:text-red-300">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Btn tone="primary" onClick={save} busy={busy} disabled={!changed}>
           Save
         </Btn>
+        {(s.inApp || s.email) && (
+          <Btn onClick={() => set({ inApp: false, email: false })} disabled={busy}>
+            Turn off
+          </Btn>
+        )}
         {row.custom && (
           <Btn onClick={reset} disabled={busy}>
             <RotateCcw className="h-3.5 w-3.5" /> Default
@@ -193,35 +271,350 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
   );
 }
 
-export function Notifications() {
-  const { data, error, loading, reload } = useLoad(() => adminApi.notifications(), []);
-  const toast = useToast();
+const EMPTY_DRAFT: AnnouncementDraft = { title: "", body: "", link: "", action: "", inApp: true, email: false, audience: [] };
+
+const STATUS_PILL: Record<Announcement["status"], { tone: "muted" | "ok" | "warn" | "bad" | "info"; label: string }> = {
+  DRAFT: { tone: "muted", label: "Draft" },
+  SENDING: { tone: "info", label: "Sending" },
+  SENT: { tone: "ok", label: "Sent" },
+  FAILED: { tone: "bad", label: "Stopped" },
+};
+
+/** Write or change one. After it's sent only the words can change. */
+function Editor({
+  start,
+  audiences,
+  onClose,
+  onSaved,
+}: {
+  start: Announcement | null;
+  audiences: string[];
+  onClose: () => void;
+  onSaved: (a: Announcement, msg: string) => void;
+}) {
+  const sent = !!start && start.status !== "DRAFT";
+  const [d, setD] = useState<AnnouncementDraft>(
+    start
+      ? {
+          title: start.title,
+          body: start.body ?? "",
+          link: start.link ?? "",
+          action: start.action ?? "",
+          inApp: start.inApp,
+          email: start.email,
+          audience: start.audience,
+        }
+      : EMPTY_DRAFT,
+  );
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [reach, setReach] = useState<number | null>(null);
+  const set = (patch: Partial<AnnouncementDraft>) => setD((p) => ({ ...p, ...patch }));
+  const audienceKey = d.audience.join(",");
+
+  useEffect(() => {
+    if (sent) return;
+    let live = true;
+    setReach(null);
+    adminApi
+      .announcementRecipients(d.audience)
+      .then((r) => live && setReach(r.people))
+      .catch(() => live && setReach(null));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audienceKey, sent]);
+
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    const body: AnnouncementDraft = {
+      ...d,
+      title: d.title.trim(),
+      body: d.body?.trim() || null,
+      link: d.link?.trim() || null,
+      action: d.action?.trim() || null,
+    };
+    try {
+      const saved = start ? await adminApi.updateAnnouncement(start.id, body) : await adminApi.createAnnouncement(body);
+      onSaved(saved, start ? (sent ? "Saved. Every bell shows the new words." : "Draft saved.") : "Draft saved. Send it when it's ready.");
+      onClose();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't save.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="space-y-5">
-      <PageTitle
-        title="Notifications"
-        sub="What people are told, in the app's bell and by email: switch each kind on or off, say how often and when, and which plans get it."
-      />
+    <Dialog title={start ? "Change the notification" : "New notification"} onClose={busy ? () => {} : onClose} wide>
+      <div className="space-y-3">
+        <label className="block text-xs text-muted-foreground">
+          Title
+          <input
+            value={d.title}
+            maxLength={MAX_TITLE}
+            onChange={(e) => set({ title: e.target.value })}
+            className={`${inputCls} mt-1`}
+            placeholder="New: search candidates by city"
+            autoFocus
+          />
+        </label>
+        <label className="block text-xs text-muted-foreground">
+          Text
+          <textarea
+            value={d.body ?? ""}
+            maxLength={MAX_BODY}
+            rows={4}
+            onChange={(e) => set({ body: e.target.value })}
+            className={`${inputCls} mt-1 resize-y`}
+            placeholder="What changed, and what they can do with it."
+          />
+          <span className="mt-0.5 block text-right">{(d.body ?? "").length} / {MAX_BODY}</span>
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-xs text-muted-foreground">
+            Opens (a page in the app, optional)
+            <input
+              value={d.link ?? ""}
+              onChange={(e) => set({ link: e.target.value })}
+              className={`${inputCls} mt-1`}
+              placeholder="/plans"
+            />
+          </label>
+          <label className="block text-xs text-muted-foreground">
+            Email button (optional)
+            <input
+              value={d.action ?? ""}
+              maxLength={40}
+              onChange={(e) => set({ action: e.target.value })}
+              className={`${inputCls} mt-1`}
+              placeholder="Open FiniteZen"
+            />
+          </label>
+        </div>
+
+        {sent ? (
+          <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+            Already sent to {audienceText(d.audience).toLowerCase()} ({d.inApp ? "bell" : ""}
+            {d.inApp && d.email ? " and " : ""}
+            {d.email ? "email" : ""}). New words show in every bell; emails already sent stay as they were.
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Toggle on={d.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-3.5 w-3.5" />} />
+              <Toggle on={d.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-3.5 w-3.5" />} />
+            </div>
+            <AudiencePills audiences={audiences} value={d.audience} onChange={(audience) => set({ audience })} />
+            <p className="text-xs text-muted-foreground">
+              {reach == null ? "Counting who it reaches…" : `Reaches ${num(reach)} ${reach === 1 ? "person" : "people"} now (verified accounts, not suspended).`}
+            </p>
+          </>
+        )}
+
+        {err && <ErrorBox message={err} />}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Btn onClick={onClose} disabled={busy}>
+            Cancel
+          </Btn>
+          <Btn tone="primary" onClick={save} busy={busy} disabled={!d.title.trim() || (!sent && !d.inApp && !d.email)}>
+            {start ? "Save" : "Save draft"}
+          </Btn>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast: (m: string) => void }) {
+  const { data, error, loading, reload } = useLoad(() => adminApi.announcements(), []);
+  const [editing, setEditing] = useState<Announcement | null | "new">(null);
+  const [sending, setSending] = useState<Announcement | null>(null);
+  const [deleting, setDeleting] = useState<Announcement | null>(null);
+  const [reach, setReach] = useState<number | null>(null);
+
+  // While one is sending, look again every few seconds.
+  const anySending = (data ?? []).some((a) => a.status === "SENDING");
+  useEffect(() => {
+    if (!anySending) return;
+    const t = setInterval(reload, 4000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anySending]);
+
+  useEffect(() => {
+    if (!sending) return;
+    setReach(null);
+    adminApi.announcementRecipients(sending.audience).then((r) => setReach(r.people)).catch(() => setReach(null));
+  }, [sending]);
+
+  return (
+    <Section
+      title="Your notifications"
+      action={
+        <Btn tone="primary" onClick={() => setEditing("new")}>
+          <Plus className="h-3.5 w-3.5" /> New
+        </Btn>
+      }
+    >
       {loading && !data ? (
         <Loading />
       ) : error ? (
-        <ErrorBox message={error} onRetry={reload} />
-      ) : data ? (
-        GROUPS.map((g) => {
-          const rows = data.types.filter((t) => t.group === g.key);
-          if (rows.length === 0) return null;
-          return (
-            <Section key={g.key} title={g.title}>
-              <div className="divide-y">
-                {rows.map((r) => (
-                  <Row key={r.type} row={r} audiences={data.audiences} onSaved={toast.show} />
-                ))}
+        <div className="p-4">
+          <ErrorBox message={error} onRetry={reload} />
+        </div>
+      ) : !data || data.length === 0 ? (
+        <div className="p-4">
+          <Empty>
+            Nothing written yet. Write one for everyone or for the plans you pick, in the app's bell, by email, or both.
+          </Empty>
+        </div>
+      ) : (
+        <ul className="divide-y">
+          {data.map((a) => (
+            <li key={a.id} className="space-y-2 px-4 py-4" data-announcement={a.id}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+                    <Megaphone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <span className="break-words">{a.title}</span>
+                    <Pill tone={STATUS_PILL[a.status].tone}>{STATUS_PILL[a.status].label}</Pill>
+                  </p>
+                  {a.body && <p className="mt-1 whitespace-pre-line break-words text-xs text-muted-foreground">{a.body}</p>}
+                </div>
               </div>
-            </Section>
-          );
-        })
-      ) : null}
+              <p className="text-xs text-muted-foreground">
+                {audienceText(a.audience)} · {a.inApp && a.email ? "bell and email" : a.inApp ? "bell" : "email"}
+                {a.link ? ` · opens ${a.link}` : ""}
+                {a.status === "SENT" || a.status === "FAILED"
+                  ? ` · ${num(a.inAppCount)} in the bell, ${num(a.emailCount)} emails${a.sentAt ? `, ${fmtDate(a.sentAt)}` : ""}`
+                  : a.status === "SENDING"
+                    ? ` · sending, ${num(a.inAppCount)} so far`
+                    : ` · written ${fmtDate(a.createdAt)}${a.createdBy ? ` by ${a.createdBy}` : ""}`}
+              </p>
+              {a.error && <p className="text-xs text-red-600 dark:text-red-300">{a.error}</p>}
+              <div className="flex flex-wrap gap-2">
+                {a.status === "DRAFT" && (
+                  <Btn tone="primary" onClick={() => setSending(a)}>
+                    <Send className="h-3.5 w-3.5" /> Send
+                  </Btn>
+                )}
+                {a.status !== "SENDING" && (
+                  <Btn onClick={() => setEditing(a)}>
+                    <Pencil className="h-3.5 w-3.5" /> {a.status === "DRAFT" ? "Edit" : "Change words"}
+                  </Btn>
+                )}
+                {a.status !== "SENDING" && (
+                  <Btn tone="danger" onClick={() => setDeleting(a)}>
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </Btn>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editing && (
+        <Editor
+          start={editing === "new" ? null : editing}
+          audiences={audiences}
+          onClose={() => setEditing(null)}
+          onSaved={(_, msg) => {
+            onToast(msg);
+            reload();
+          }}
+        />
+      )}
+      {sending && (
+        <Confirm
+          title="Send this notification?"
+          body={
+            <>
+              <strong className="text-foreground">{sending.title}</strong> goes to{" "}
+              {reach == null ? "…" : `${num(reach)} ${reach === 1 ? "person" : "people"}`} (
+              {audienceText(sending.audience).toLowerCase()}){sending.inApp ? ", in their bell" : ""}
+              {sending.email ? `${sending.inApp ? " and" : ""} by email` : ""}. It goes once.
+              {sending.email ? " Emails can't be taken back after they're sent." : ""}
+            </>
+          }
+          confirmLabel="Send now"
+          onConfirm={async () => {
+            await adminApi.sendAnnouncement(sending.id);
+            onToast("Sending. The list shows how it goes.");
+            reload();
+          }}
+          onClose={() => setSending(null)}
+        />
+      )}
+      {deleting && (
+        <Confirm
+          title="Delete this notification?"
+          danger
+          body={
+            deleting.status === "DRAFT"
+              ? "The draft is deleted. Nobody has seen it."
+              : `It leaves every bell it reached.${deleting.email ? " Emails already sent stay in people's inboxes." : ""}`
+          }
+          confirmLabel="Delete"
+          onConfirm={async () => {
+            await adminApi.deleteAnnouncement(deleting.id);
+            onToast("Deleted.");
+            reload();
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </Section>
+  );
+}
+
+export function Notifications() {
+  const { data, error, loading, reload } = useLoad(() => adminApi.notifications(), []);
+  const toast = useToast();
+  const [tab, setTab] = useTab(["own", "auto"]);
+
+  return (
+    <div className="space-y-5">
+      <PageTitle title="Notifications" />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "own", label: "Send your own" },
+          { id: "auto", label: "Automatic ones", badge: data ? data.types.length : undefined },
+        ]}
+      />
+      {tab === "own" && (
+        <OwnNotifications audiences={data?.audiences ?? ["FREE", "STARTER", "GROWTH", "AGENCY", "TESTERS"]} onToast={toast.show} />
+      )}
+      {tab === "auto" &&
+        (loading && !data ? (
+          <Loading />
+        ) : error ? (
+          <ErrorBox message={error} onRetry={reload} />
+        ) : data ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              These go out by themselves when something happens, like credits running low or a hiring job needing a look. For each one, choose In the app, Email or both, and which plans get it.
+            </p>
+            {GROUPS.map((g) => {
+              const rows = data.types.filter((t) => t.group === g.key);
+              if (rows.length === 0) return null;
+              return (
+                <Section key={g.key} title={g.title}>
+                  <div className="divide-y">
+                    {rows.map((r) => (
+                      <Row key={r.type} row={r} audiences={data.audiences} onSaved={toast.show} />
+                    ))}
+                  </div>
+                </Section>
+              );
+            })}
+          </>
+        ) : null)}
       {toast.node}
     </div>
   );

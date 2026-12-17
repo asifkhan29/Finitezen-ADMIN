@@ -5,6 +5,7 @@ import { CountryPill, Pill, Section, Stat, Td, Th } from "@/components/admin/pri
 import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, RETIRED, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import { UserCredits } from "@/components/admin/UserCredits";
+import { Tabs, useTab, Tech } from "@/components/admin/guide";
 import {
   Btn, Confirm, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, Loading, money, num, PlanPill, Select,
   SourcePill, StatusDot, UsageBar, useLoad, useToast, words,
@@ -21,6 +22,7 @@ export function UserDetail() {
   const toast = useToast();
   const navigate = useNavigate();
   const [panel, setPanel] = useState<Panel>(null);
+  const [tab, setTab] = useTab(["plan", "activity", "mailboxes", "feedback", "history"]);
 
   const { data, error, loading, reload } = useLoad(async () => {
     const [overview, hr] = await Promise.all([
@@ -81,7 +83,20 @@ export function UserDetail() {
         <Stat label="Searches" value={num(o.searches30d)} sub="last 30 days" />
       </div>
 
-      {/* plan */}
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "plan", label: "Plan and credits" },
+          { id: "activity", label: "What they've done", badge: o.agentJobs.length || undefined },
+          { id: "mailboxes", label: "Mailboxes", badge: o.mailboxes.length || undefined },
+          { id: "feedback", label: "Feedback", badge: o.feedback.length || undefined },
+          { id: "history", label: "Sign-ins and history" },
+        ]}
+      />
+
+      {tab === "plan" && (
+      <div className="space-y-6" role="tabpanel" aria-labelledby="tab-plan">
       <Section title="Plan">
         <div className="space-y-4 p-4">
           <PlanSummary sub={sub} />
@@ -95,10 +110,15 @@ export function UserDetail() {
       <UserCredits userId={a.userId} />
 
       {/* usage */}
-      <Section title="What they've used" action={<span className="text-[11px] text-muted-foreground">against their plan's limits</span>}>
+      <Section title="What they've used" action={<span className="text-xs text-muted-foreground">against their plan's limits</span>}>
         <div className="p-4"><Usage o={o} /></div>
       </Section>
 
+      </div>
+      )}
+
+      {tab === "activity" && (
+      <div className="space-y-6" role="tabpanel" aria-labelledby="tab-activity">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title={`Hiring agent jobs (${o.agentJobs.length})`}>
           {o.agentJobs.length === 0 ? (
@@ -126,6 +146,12 @@ export function UserDetail() {
           </dl>
         </Section>
 
+      </div>
+      </div>
+      )}
+
+      {tab === "mailboxes" && (
+      <div role="tabpanel" aria-labelledby="tab-mailboxes">
         <Section title={`Mailboxes (${o.mailboxes.length})`}>
           {o.mailboxes.length === 0 ? (
             <Empty>No mailbox connected.</Empty>
@@ -141,6 +167,11 @@ export function UserDetail() {
           )}
         </Section>
 
+      </div>
+      )}
+
+      {tab === "feedback" && (
+      <div role="tabpanel" aria-labelledby="tab-feedback">
         <Section title={`Feedback and support requests (${o.feedback.length})`}>
           {o.feedback.length === 0 ? (
             <Empty>No feedback or support requests from them.</Empty>
@@ -164,8 +195,9 @@ export function UserDetail() {
           )}
         </Section>
       </div>
+      )}
 
-      {data.hr && (
+      {tab === "activity" && data.hr && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Section title="Last emails they sent">
             {data.hr.recentEmails.length === 0 ? (
@@ -202,7 +234,8 @@ export function UserDetail() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {tab === "history" && (
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" role="tabpanel" aria-labelledby="tab-history">
         <Section title="Recent sign-ins">
           {o.recentSignIns.length === 0 ? (
             <Empty>No sign-ins recorded yet.</Empty>
@@ -211,13 +244,13 @@ export function UserDetail() {
               {o.recentSignIns.map((s, i) => (
                 <li key={i} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                   <span>{fmtDate(s.at)}{s.firstSignIn && <span className="ml-2 text-xs text-emerald-600 dark:text-emerald-400">first</span>}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{s.method === "GOOGLE" ? "Google" : "Email code"}{s.ip ? ` · ${s.ip}` : ""}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{s.method === "GOOGLE" ? "Google" : "Email code"}{s.ip ? <Tech>{` · ${s.ip}`}</Tech> : ""}</span>
                 </li>
               ))}
             </ul>
           )}
         </Section>
-        <Section title="History" action={<span className="text-[11px] text-muted-foreground">admin changes, billing, plan</span>}>
+        <Section title="History" action={<span className="text-xs text-muted-foreground">admin changes, billing, plan</span>}>
           {o.history.length === 0 ? (
             <Empty>Nothing recorded.</Empty>
           ) : (
@@ -239,6 +272,7 @@ export function UserDetail() {
           )}
         </Section>
       </div>
+      )}
 
       <div className="flex flex-col gap-3 rounded-xl border border-red-500/30 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
@@ -253,7 +287,7 @@ export function UserDetail() {
         </Btn>
       </div>
 
-      <p className="text-[11px] text-muted-foreground">Account id: <span className="font-mono">{a.userId}</span></p>
+      <p className="tech text-xs text-muted-foreground">Account id: <span className="font-mono">{a.userId}</span></p>
 
       {/* dialogs */}
       {panel === "delete" && (
@@ -341,7 +375,7 @@ export function UserDetail() {
 function Fact({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-muted-foreground">{k}</dt>
+      <dt className="text-xs text-muted-foreground">{k}</dt>
       <dd className="mt-0.5 break-words">{v}</dd>
     </div>
   );
@@ -519,7 +553,7 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
             ]}
           />
           {comingSoon && (
-            <span className="mt-1 block text-[11px] text-muted-foreground">
+            <span className="mt-1 block text-xs text-muted-foreground">
               Not on sale yet: they get its limits early. To try features still in testing, use Make test user.
             </span>
           )}
@@ -530,7 +564,7 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
           <label className="mt-2 flex items-center gap-2 text-xs">
             <input type="checkbox" checked={noEnd} onChange={(e) => setNoEnd(e.target.checked)} /> No end date
           </label>
-          <p className="mt-1 text-[11px] text-muted-foreground">On that day they go back to Free and get an email saying so.</p>
+          <p className="mt-1 text-xs text-muted-foreground">On that day they go back to Free and get an email saying so.</p>
         </div>
         <label className="block">
           <span className="text-xs font-medium text-muted-foreground">Note (only admins see it)</span>
@@ -636,7 +670,7 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
               {money(payment.amountPaid, payment.currency)}
               {payment.paidAt ? ` on ${fmtDay(payment.paidAt)}` : ""}
               {payment.alreadyRefunded > 0 && ` · ${money(payment.alreadyRefunded, payment.currency)} already refunded`}
-              <span className="block font-mono text-[11px] text-muted-foreground">{payment.reference}</span>
+              <span className="block font-mono text-xs text-muted-foreground">{payment.reference}</span>
             </div>
           )}
         </div>
@@ -659,7 +693,7 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
             </div>
           )}
           {mode !== "NONE" && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Goes back to the {by === "Razorpay" ? "card, UPI or bank account" : "card"} they paid with, from your {by} balance:{" "}
               {by === "Razorpay" ? "usually 5–7 working days" : "usually 5–10 days"}. One refund per payment from here; any
               further refund is made in the {by} dashboard.
@@ -762,7 +796,7 @@ function DeleteAccountDialog({ userId, onClose, onDeleted }: { userId: string; o
                     </li>
                   ))}
                 </ul>
-                <p className="mt-1 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Mailboxes are disconnected first. If one can't be disconnected, nothing is deleted and you can try again.
                 </p>
               </div>

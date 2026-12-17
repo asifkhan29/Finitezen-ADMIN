@@ -26,7 +26,7 @@ export function SignIns() {
 
   return (
     <div className="space-y-4">
-      <PageTitle title="Sign-ins" sub="Every sign-in, newest first. Kept for 180 days.">
+      <PageTitle title="Sign-ins" >
         <SearchInput value={q} onChange={setQ} placeholder="Email or id" />
         <Select label="Period" value={days} onChange={setDays} options={DAYS_OPTIONS} />
       </PageTitle>
@@ -72,14 +72,14 @@ export function SignIns() {
                         <Td className="whitespace-nowrap tabular-nums">{fmtDate(e.at)}</Td>
                         <Td>
                           <Link to={`/users/${e.userId}`} className="block max-w-[240px] truncate font-medium hover:underline" title={e.email}>{e.email}</Link>
-                          {e.firstSignIn && <span className="text-[11px] text-emerald-600 dark:text-emerald-400">First sign-in</span>}
+                          {e.firstSignIn && <span className="text-xs text-emerald-600 dark:text-emerald-400">First sign-in</span>}
                         </Td>
                         <Td className="whitespace-nowrap">{e.method === "GOOGLE" ? "Google" : "Email code"}</Td>
                         <Td className="whitespace-nowrap text-muted-foreground" title={e.userAgent || ""}>{device(e.userAgent)}</Td>
                         <Td className="whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             {e.country && <CountryPill c={e.country} />}
-                            <span className="font-mono text-[11px] text-muted-foreground">{e.ip || ""}</span>
+                            <span className="tech font-mono text-xs text-muted-foreground">{e.ip || ""}</span>
                           </div>
                         </Td>
                       </tr>

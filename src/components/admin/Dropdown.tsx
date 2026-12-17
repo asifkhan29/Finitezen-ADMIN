@@ -156,7 +156,7 @@ export const Dropdown = React.forwardRef<HTMLButtonElement, Props>(function Drop
               ) : (
                 <SelectPrimitive.Group key={s.group}>
                   {i > 0 && <SelectPrimitive.Separator className="mx-2 my-1 h-px bg-border" />}
-                  <SelectPrimitive.Label className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <SelectPrimitive.Label className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     {s.group}
                   </SelectPrimitive.Label>
                   {s.items.map(item)}

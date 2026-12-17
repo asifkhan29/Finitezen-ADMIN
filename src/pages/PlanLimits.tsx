@@ -1,3 +1,4 @@
+import { Explain } from "@/components/admin/guide";
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Pill, Section } from "@/components/admin/primitives";
@@ -22,7 +23,9 @@ import { Btn, Confirm, ErrorBox, fmtDate, inputCls, Loading, PageTitle, useLoad,
    on it, shown apart; Free after its first month and Starter at the India
    price only while credits are off. With credits on, the limits credits
    replace (CVs, searches, emails, interviews, ANIE) are folded away under
-   each group: they apply again only if credits are turned off. */
+   each group: they apply again only if credits are turned off. The page
+   says so at the top, so the team knows which numbers still matter: the
+   caps credits don't pay for (mailboxes, sign-ins, ZIP size, autopilot). */
 
 const GROUPS = ["Recruiter", "Hiring agent"] as const;
 
@@ -179,24 +182,25 @@ export function PlanLimits() {
 
   return (
     <div className="space-y-4 pb-20">
-      <PageTitle
-        title="Plan limits"
-        sub="What each kind of account gets. The code's numbers are the defaults; a change applies within ten seconds, with no deploy."
-      />
+      <PageTitle title="Plan limits" />
 
-      {creditsOn && (
-        <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground" data-credits-note>
-          Credits are on, so people pay for CVs, searches, emails, interviews and ANIE messages with credits instead of using
-          these allowances. Those numbers are folded away under each group and apply again only if credits are turned off
-          (Admin → Credits). Mailboxes, sign-ins, CVs in one ZIP and the autopilot limits apply either way.
+      <Explain title="What these limits cover">
+        <p>
+          These are the caps each plan has on things credits don't pay for: connected mailboxes, team sign-ins, CVs in
+          one ZIP upload and how much the hiring autopilot may do. They always apply.
         </p>
-      )}
+        <p>
+          The older per-day and per-month allowances for CVs, searches, emails, interviews and ANIE come from before
+          credits. They apply only while credits are turned off on the Credits page
+          {creditsOn ? ", so for now they're folded away under each group." : "."}
+        </p>
+      </Explain>
 
       <div role="radiogroup" aria-label="Which kind of account" className="space-y-2" data-versions>
         <div className="flex flex-wrap gap-2">{listed.map(chip)}</div>
         {retired.length > 0 && (
           <div className="flex flex-wrap items-center gap-2" data-retired-versions>
-            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">No longer sold</span>
+            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">No longer sold</span>
             {retired.map(chip)}
           </div>
         )}
@@ -327,7 +331,7 @@ function Compare({ view }: { view: PlanLimitsView }) {
               {view.versions.map((x) => (
                 <th key={x.key} scope="col" className="min-w-[5.5rem] px-3 py-2 text-right align-bottom font-medium">
                   {x.label}
-                  {x.retired && <span className="block text-[10px] font-normal">retired</span>}
+                  {x.retired && <span className="block text-xs font-normal">retired</span>}
                 </th>
               ))}
             </tr>
@@ -335,7 +339,7 @@ function Compare({ view }: { view: PlanLimitsView }) {
           {GROUPS.map((group) => (
             <tbody key={group} className="divide-y">
               <tr>
-                <th colSpan={view.versions.length + 1} scope="colgroup" className="bg-card px-3 pb-1 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th colSpan={view.versions.length + 1} scope="colgroup" className="bg-card px-3 pb-1 pt-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {group}
                 </th>
               </tr>
@@ -346,7 +350,7 @@ function Compare({ view }: { view: PlanLimitsView }) {
                     <th scope="row" className="sticky left-0 min-w-[15rem] bg-card px-3 py-1.5 text-left font-normal">
                       {name(line)}
                       {view.creditsOn && line.paidInCredits && (
-                        <span className="ml-1.5 text-[10px] text-muted-foreground" title="Paid in credits now: used only if credits are turned off">
+                        <span className="ml-1.5 text-xs text-muted-foreground" title="Paid in credits now: used only if credits are turned off">
                           · credits
                         </span>
                       )}

@@ -5,6 +5,13 @@ import { apiClient } from "./apiClient";
    (give, take, refund). Every credit amount is a number of credits (two
    decimals at most) except the raw ledger lines, which are in hundredths.
 
+   AI work (reading CVs, the suspicious-CV check, AI search, ANIE, autopilot
+   role work) is billed by the tokens it uses: tokensPerCredit weighted tokens
+   (input once, output outputTokenWeight times) make a credit. Its "price" on
+   the feature list is only the balance needed to start one. Top-ups are sold
+   in India only, at topUpPaisePerCredit with GST, as one-time Razorpay orders:
+   no Razorpay plan or price id is needed for them.
+
    The server refuses a change that would sell anything at a loss unless
    allowLoss is sent; the page asks first. */
 
@@ -16,6 +23,14 @@ export type CreditSettings = {
   mailboxWarnDays: number;
   mailboxGraceDays: number;
   lowBalanceCredits: number;
+  /** Weighted tokens (input + output x weight) that make one credit of AI work. */
+  tokensPerCredit: number;
+  /** How many times an output token counts against an input one. */
+  outputTokenWeight: number;
+  /** What one top-up credit costs in India, in paise, GST included (200 = Rs 2). */
+  topUpPaisePerCredit: number;
+  /** Send true to save a change the profit check refuses. Never stored. */
+  allowLoss?: boolean;
   updatedAt?: string | null;
   updatedBy?: string | null;
 };
@@ -33,11 +48,23 @@ export type FeatureRow = {
   costUsd: number;
   updatedAt: string | null;
   updatedBy: string | null;
+  /** FLAT: credits is the price of one. TOKENS: AI work billed by tokens; credits is only the balance needed to start. */
+  billing?: "FLAT" | "TOKENS" | "AI_BILL";
 };
 
 export type PlanCredits = { planKey: string; monthlyCredits: number; includedMailboxes: number; setByAdmin: boolean };
 
 export type PackPrice = { amountMinor: number; currency: string };
+
+/** What a pack sells for in India: credits x the top-up rate, GST included. */
+export type PackIndiaPrice = {
+  priceMinor: number;
+  taxMinor: number;
+  totalMinor: number;
+  currency: string;
+  shown: string;
+  taxNote: string | null;
+};
 
 export type CreditPack = {
   id?: string;
@@ -46,9 +73,13 @@ export type CreditPack = {
   description: string | null;
   credits: number;
   validityDays: number;
-  prices: Record<string, PackPrice>;
+  /** Old per-country prices, kept for the record only: the price is worked out from the top-up rate. */
+  prices?: Record<string, PackPrice>;
   active: boolean;
   sortOrder: number;
+  /** From the server: the India price (null when it can't be worked out). */
+  india?: PackIndiaPrice | null;
+  updatedAt?: string | null;
 };
 
 export type Floor = { country: string; usdPerCredit: number; cheapestFrom: string };
@@ -70,6 +101,10 @@ export type CreditsOverview = {
   plans: PlanCredits[];
   packs: CreditPack[];
   economics: Economics;
+  /** How AI work is billed, and what a credit of it costs us at worst. */
+  ai?: { tokensPerCredit: number; outputTokenWeight: number; worstCostPerCreditUsd: number; about: string };
+  /** The top-up rate and how top-ups are paid. */
+  topUps?: { paisePerCredit: number; gstPercent: number; about: string };
 };
 
 export type LotView = {

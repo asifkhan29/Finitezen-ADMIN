@@ -505,7 +505,15 @@ export interface PaymentSettingsView {
     code: string;
     name: string;
     canBuy: boolean;
-    plans: { planKey: string; name: string | null; amountCents: number | null; currency: string | null; service: "RAZORPAY" | "STRIPE" | "NONE" }[];
+    plans: {
+      planKey: string;
+      name: string | null;
+      amountCents: number | null;
+      currency: string | null;
+      service: "RAZORPAY" | "STRIPE" | "NONE";
+      /** When service is NONE: why it can't be bought there (keys, switch, missing Razorpay plan). */
+      why?: string | null;
+    }[];
   }[];
 }
 
@@ -717,20 +725,50 @@ export type NotificationSetting = {
   hour: number;
   weekday: number;
   audience: string[];
+  /** A reminder's title and text in the admin's words; null for the platform's. */
+  title?: string | null;
+  body?: string | null;
   updatedAt?: string | null;
   updatedBy?: string | null;
 };
 export type NotificationRow = {
   type: string;
-  group: "CREDITS" | "HIRING" | "FEEDBACK";
+  group: "CREDITS" | "HIRING" | "FEEDBACK" | "NEWS";
   label: string;
   description: string;
   scheduled: boolean;
   setting: NotificationSetting;
   custom: boolean;
   sentLastWeek: number;
+  /** The reminders: their title and text can be the admin's own. */
+  wordingEditable: boolean;
 };
 export type NotificationsView = { types: NotificationRow[]; audiences: string[] };
+
+/** A notification the admin wrote (Admin → Notifications → Your notifications). */
+export type AnnouncementStatus = "DRAFT" | "SENDING" | "SENT" | "FAILED";
+export type Announcement = {
+  id: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  action: string | null;
+  inApp: boolean;
+  email: boolean;
+  /** FREE, STARTER, GROWTH, AGENCY, TESTERS; empty for everyone. */
+  audience: string[];
+  status: AnnouncementStatus;
+  createdAt: string;
+  createdBy: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  sentAt: string | null;
+  sentBy: string | null;
+  inAppCount: number;
+  emailCount: number;
+  error: string | null;
+};
+export type AnnouncementDraft = Pick<Announcement, "title" | "body" | "link" | "action" | "inApp" | "email" | "audience">;
 
 export const adminApi = {
   notifications: () => request<NotificationsView>("/api/admin/notifications"),
@@ -738,6 +776,19 @@ export const adminApi = {
     request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "PUT", ...json(s) }),
   resetNotification: (type: string) =>
     request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "DELETE" }),
+  announcements: () => request<Announcement[]>("/api/admin/announcements"),
+  announcementRecipients: (audience: string[]) =>
+    request<{ people: number }>(
+      `/api/admin/announcements/recipients${audience.length ? `?${audience.map((a) => `audience=${encodeURIComponent(a)}`).join("&")}` : ""}`,
+    ),
+  createAnnouncement: (d: AnnouncementDraft) =>
+    request<Announcement>("/api/admin/announcements", { method: "POST", ...json(d) }),
+  updateAnnouncement: (id: string, d: AnnouncementDraft) =>
+    request<Announcement>(`/api/admin/announcements/${encodeURIComponent(id)}`, { method: "PUT", ...json(d) }),
+  sendAnnouncement: (id: string) =>
+    request<Announcement>(`/api/admin/announcements/${encodeURIComponent(id)}/send`, { method: "POST" }),
+  deleteAnnouncement: (id: string) =>
+    request<{ deleted: boolean }>(`/api/admin/announcements/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   // plans
   plans: () => request<PlanView[]>("/api/admin/plans"),
@@ -745,6 +796,12 @@ export const adminApi = {
     request<PlanView>(`/api/admin/plans/${key}`, { method: "PUT", ...json(update) }),
   setOnSale: (key: string, active: boolean) =>
     request<PlanView>(`/api/admin/plans/${key}/on-sale?active=${active}`, { method: "POST" }),
+  /**
+   * Makes India's monthly (and yearly, when it has a yearly price) Razorpay plans at the prices saved for India,
+   * where it has none yet, and saves their ids. Charges nobody.
+   */
+  makeRazorpayPlans: (key: string) =>
+    request<PlanView>(`/api/admin/plans/${encodeURIComponent(key)}/razorpay-plans`, { method: "POST" }),
   /** Adds a plan (off sale). The server refuses a taken key or name, and a base that isn't a paid plan. */
   createPlan: (body: PlanCreate) => request<PlanView>("/api/admin/plans", { method: "POST", ...json(body) }),
   /**
