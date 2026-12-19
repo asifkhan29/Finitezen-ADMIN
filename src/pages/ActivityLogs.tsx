@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CountryFilter, CountryPill, ExportBtn, Pill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
-import { Loader2, ArrowRight } from "lucide-react";
+import { CountryFilter, CountryPill, Pill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
+import { Loader2 } from "lucide-react";
 import { adminActivityApi, ResumeLogDto, EmailLogDto } from "@/components/admin/api/adminActivityService";
 import type { Country } from "@/components/admin/primitives";
 
@@ -93,34 +93,34 @@ export function ActivityLogs() {
           <SearchInput
             value={q}
             onChange={setQ}
-            placeholder={tab === "resumes" ? "Search resume or user" : "Search HR, sender, or recipient"}
+            placeholder={tab === "resumes" ? "Search file or person" : "Search sender or recipient"}
           />
           <CountryFilter value={country} onChange={setCountry} />
-          {/* <ExportBtn /> */}
+          
         </div>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as "resumes" | "emails")} className="w-full">
         <TabsList>
-          <TabsTrigger value="resumes">Resume Ingestion</TabsTrigger>
-          <TabsTrigger value="emails">Email Transmission</TabsTrigger>
+          <TabsTrigger value="resumes">CVs saved</TabsTrigger>
+          <TabsTrigger value="emails">Emails sent</TabsTrigger>
         </TabsList>
         
         <TabsContent value="resumes" className="space-y-4">
-          <Section title={`Resumes saved (${filteredResumes.length})`} action={<ExportBtn />}>
+          <Section title={`Resumes saved (${filteredResumes.length})`}>
             {isLoading ? (
                <div className="py-12 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="text-xs text-muted-foreground bg-muted/40 border-b">
-                    <tr><Th>File</Th><Th>Saved by</Th><Th>Country</Th><Th>Method</Th><Th>Timestamp</Th></tr>
+                    <tr><Th>File</Th><Th>Saved by</Th><Th>Country</Th><Th>How</Th><Th>When</Th></tr>
                   </thead>
                   <tbody className="divide-y">
                     {filteredResumes.map((r, i) => (
                       <tr key={i} className="hover:bg-muted/10 transition-colors">
-                        <Td className="max-w-[200px] truncate" title={r.file}>{r.file || "N/A"}</Td>
-                        <Td className="font-medium">{r.by || "Unknown Node"}</Td>
+                        <Td className="max-w-[200px] truncate" title={r.file}>{r.file || "—"}</Td>
+                        <Td className="font-medium">{r.by || "—"}</Td>
                         <Td><CountryPill c={(r.country as Country) || "US"} /></Td>
                         <Td><Pill tone={r.method === "Bulk Upload" ? "info" : "muted"}>{r.method || "Email"}</Pill></Td>
                         <Td className="tabular-nums text-muted-foreground">{formatDate(r.ts)}</Td>
@@ -134,7 +134,7 @@ export function ActivityLogs() {
         </TabsContent>
 
         <TabsContent value="emails" className="space-y-4">
-          <Section title={`Emails sent (${filteredEmails.length})`} action={<ExportBtn />}>
+          <Section title={`Emails sent (${filteredEmails.length})`}>
             {isLoading ? (
                <div className="py-12 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : (
@@ -142,24 +142,20 @@ export function ActivityLogs() {
                 <table className="w-full text-sm">
                   <thead className="text-xs text-muted-foreground bg-muted/40 border-b">
                     <tr>
-                      <Th>HR Account</Th>
-                      <Th>Transmission Route</Th>
+                      <Th>Sent by</Th>
+                      <Th>To</Th>
                       <Th>Country</Th>
                       <Th>Status</Th>
-                      <Th>Timestamp</Th>
+                      <Th>When</Th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {filteredEmails.map((e, i) => (
                       <tr key={i} className="hover:bg-muted/10 transition-colors">
-                        <Td className="font-medium text-foreground">{e.hrEmail || "Unknown HR"}</Td>
+                        <Td className="font-medium text-foreground">{e.hrEmail || "—"}</Td>
                         
                         <Td>
-                          <div className="flex items-center gap-2 text-xs">
-                            <span className="text-muted-foreground truncate max-w-[120px]" title={e.from}>{e.from}</span>
-                            <ArrowRight className="h-3 w-3 text-muted-foreground/50" />
-                            <span className="font-medium truncate max-w-[120px]" title={e.to}>{e.to}</span>
-                          </div>
+                          <span className="block max-w-[220px] truncate" title={`${e.from} → ${e.to}`}>{e.to}</span>
                         </Td>
                         
                         <Td><CountryPill c={(e.country as Country) || "US"} /></Td>

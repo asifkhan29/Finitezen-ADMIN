@@ -389,3 +389,39 @@ export const DAYS_OPTIONS = [
   { value: "30", label: "Last 30 days" },
   { value: "90", label: "Last 90 days" },
 ];
+
+// ── plain names for the server's codes ─────────────────────────────────
+
+/** What each credit charge was for (CreditFeature in the backend). */
+const FEATURE_NAME: Record<string, string> = {
+  CV_SAVE: "CV saved",
+  SUSPICIOUS_CV_CHECK: "Fraud check",
+  LINKEDIN_CHECK: "LinkedIn check",
+  AI_SEARCH: "AI search",
+  ANIE_MESSAGE: "ANIE message",
+  EMAIL_SEND: "Email sent",
+  AUTOPILOT_EMAIL: "Autopilot email",
+  AUTOPILOT_ROLE: "Autopilot role",
+  AI_INTERVIEW_MINUTE: "AI interview",
+  MAILBOX_MONTH: "Connected mailbox",
+  AI_USAGE: "AI work",
+};
+
+/** Where credits came from (CreditLot.Source). */
+const CREDIT_SOURCE_NAME: Record<string, string> = {
+  FREE: "Free plan",
+  PLAN: "Plan",
+  BONUS: "Profile bonus",
+  GIFT: "Given by us",
+  TOPUP: "Top-up",
+};
+
+/** A credit line in words: "AI search", "Top-up", or the code made readable. */
+export function featureName(code?: string | null) {
+  if (!code) return "";
+  return FEATURE_NAME[code] || CREDIT_SOURCE_NAME[code] || words(code);
+}
+
+/** A country code as its name ("IN" → "India"); unknown codes stay as they are. */
+const COUNTRY_WORD: Record<string, string> = { IN: "India", US: "USA", SA: "Saudi Arabia", AE: "UAE", GB: "UK", CA: "Canada" };
+export const countryName = (code?: string | null) => (code ? COUNTRY_WORD[code.toUpperCase()] || code : "");

@@ -5,11 +5,12 @@ import {
   LogOut, Moon, Sun, Menu, X, LogIn, Layers, BadgeCheck, Bot, LifeBuoy, ToggleRight, Receipt, SlidersHorizontal, Coins, Bell,
   Code2,
 } from "lucide-react";
-import { PageGuide, useTechDetails } from "./guide";
+import { guideFor, PageGuide, useTechDetails } from "./guide";
 // Import from react-router-dom
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useDark } from "@/hooks/use-dark";
 import { clearToken } from "@/lib/auth";
+import { adminAuthApi } from "./api/authService";
 
 type NavItem = { to: string; label: string; icon: typeof Users; end?: boolean };
 
@@ -43,10 +44,10 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Product",
     items: [
       { to: "/agent", label: "Hiring agent", icon: Bot },
-      { to: "/activity", label: "Resumes & emails", icon: FileText },
+      { to: "/activity", label: "CVs & emails", icon: FileText },
       { to: "/nylas", label: "Mailboxes", icon: Mail },
-      { to: "/limits", label: "Usage", icon: Gauge },
-      { to: "/features", label: "Features", icon: ToggleRight },
+      { to: "/limits", label: "Usage per person", icon: Gauge },
+      { to: "/features", label: "Feature switches", icon: ToggleRight },
     ],
   },
 ];
@@ -98,6 +99,7 @@ export function Shell() {
                     to={n.to}
                     end={n.end}
                     onClick={() => setIsMobileMenuOpen(false)}
+                    title={guideFor(n.to)?.what}
                     className={({ isActive }) =>
                       `group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-all text-muted-foreground hover:bg-muted/60 hover:text-foreground ${
                         isActive ? "bg-accent text-accent-foreground font-medium shadow-sm text-foreground" : ""
@@ -125,7 +127,7 @@ export function Shell() {
               <div className="text-xs font-medium truncate">Admin</div>
             </div>
             <button
-              onClick={() => { clearToken(); navigate("/login", { replace: true }); }}
+              onClick={async () => { await adminAuthApi.logout(); clearToken(); navigate("/login", { replace: true }); }}
               className="inline-flex items-center gap-1.5 p-1.5 rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
               title="Sign out"
             >

@@ -94,6 +94,7 @@ export function Plans() {
         <Loading label="Loading plans…" />
       ) : (
         <>
+          <BuyableNote plans={sold} />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-plans="sold">
             {sold.map(card)}
           </div>
@@ -101,10 +102,7 @@ export function Plans() {
             <section aria-labelledby="retired-plans" className="space-y-3 pt-2" data-plans="retired">
               <div>
                 <h2 id="retired-plans" className="text-sm font-semibold">No longer sold</h2>
-                <p className="text-xs text-muted-foreground">
-                  Not on the pricing sheet, so nobody can buy or be given one. They're listed only because someone is still on
-                  one or it still has its old row. Remove one to take it away for good.
-                </p>
+                <p className="text-xs text-muted-foreground">Nobody can buy these. They stay here while someone is still on one.</p>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{retired.map(card)}</div>
             </section>
@@ -403,6 +401,18 @@ function RazorpayPlansBody({ p }: { p: PlanView }) {
   );
 }
 
+/** One line over the cards when paid plans are shown on the website but can't be bought. */
+function BuyableNote({ plans }: { plans: PlanView[] }) {
+  const stuck = plans.filter((p) => p.planKey !== "FREE" && p.active && !p.onSale && !p.comingSoon);
+  if (stuck.length === 0) return null;
+  const names = stuck.map((p) => p.name || PLAN_LABEL[p.planKey] || p.planKey);
+  return (
+    <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm text-amber-900 dark:text-amber-200" data-buyable-note>
+      <b>{names.join(", ")}</b> {stuck.length === 1 ? "is" : "are"} on the website but can&apos;t be bought yet. Each card says what&apos;s missing.
+    </div>
+  );
+}
+
 function PlanCard({
   p,
   onEdit,
@@ -444,7 +454,15 @@ function PlanCard({
           )}
         </div>
         <span className="shrink-0 whitespace-nowrap">
-          {p.onSale ? <Pill tone="ok">On sale</Pill> : !p.exists ? <Pill tone="muted">Not set up</Pill> : <Pill tone={p.comingSoon || p.retired ? "muted" : "warn"}>Not on sale</Pill>}
+          {p.onSale ? (
+            <Pill tone="ok">On sale</Pill>
+          ) : !p.exists ? (
+            <Pill tone="muted">Not set up</Pill>
+          ) : p.active && !free && !p.retired && !p.comingSoon ? (
+            <Pill tone="warn">Can&apos;t be bought yet</Pill>
+          ) : (
+            <Pill tone="muted">Not on sale</Pill>
+          )}
         </span>
       </div>
 
@@ -477,21 +495,18 @@ function PlanCard({
         <span className="inline-flex items-center gap-1"><UsersIcon className="h-3.5 w-3.5" /> {num(p.subscribers)} on it now</span>
         {!free && (p.stripePriceId || !indiaOnly) && <span className="tech max-w-full truncate font-mono" title={p.stripePriceId || ""}>{p.stripePriceId || "no Stripe price"}</span>}
       </div>
-      {!free && p.active && !p.onSale && (
-        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-          Switched on and shown on the website, but nobody can buy it until India's price has its Razorpay plan (or a
-          Stripe price is set). Make the Razorpay plans below, or edit to paste ids.
-        </p>
-      )}
-      {!free && !p.retired && (missing.monthly || missing.yearly) && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" data-razorpay-missing>
-          <span className="min-w-0 flex-1 text-amber-800 dark:text-amber-300">
-            India's {missing.monthly && missing.yearly ? "monthly and yearly prices have" : missing.monthly ? "monthly price has" : "yearly price has"} no
-            Razorpay plan, so India can't pay {missing.monthly ? "for it" : "yearly"}.
+      {!free && !p.retired && (missing.monthly || missing.yearly) ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" data-razorpay-missing>
+          <span className="text-amber-800 dark:text-amber-300">
+            Needs its Razorpay {missing.monthly && missing.yearly ? "plans" : missing.monthly ? "monthly plan" : "yearly plan"} before India can pay
           </span>
           <Btn onClick={onRazorpay}>Make Razorpay plans</Btn>
         </div>
-      )}
+      ) : !free && p.active && !p.onSale && !p.comingSoon && !p.retired ? (
+        <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+          Shown on the website, but nobody can buy it yet. Payments says why.
+        </p>
+      ) : null}
 
       <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-3 inline-flex items-center gap-1 self-start text-xs font-medium text-primary hover:underline">
         <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} /> {open ? "Hide limits" : "See limits"}

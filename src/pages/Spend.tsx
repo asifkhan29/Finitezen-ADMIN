@@ -32,13 +32,13 @@ function used(s: SpendService) {
     case "searches":
       return `${num(s.units)} ${s.units === 1 ? "search" : "searches"}`;
     case "texts":
-      return `${num(s.units)} texts · about ${compact(s.inTokens)} tokens`;
+      return `${num(s.units)} texts read`;
     case "seconds":
       return `${(s.units / 60).toLocaleString("en-US", { maximumFractionDigits: 1 })} minutes listened`;
     case "characters":
       return `${num(s.units)} characters spoken`;
     default:
-      return `${num(s.calls)} calls · ${compact(s.inTokens)} in, ${compact(s.outTokens)} out tokens`;
+      return `${num(s.calls)} AI requests`;
   }
 }
 
@@ -205,7 +205,7 @@ function AccountRow({ u }: { u: SpendUser }) {
       </Td>
       <Td className="whitespace-nowrap text-right tabular-nums">
         {usd(u.aiUsd)}
-        <div className="text-xs text-muted-foreground">{num(u.aiCalls)} calls · {compact(u.inTokens + u.outTokens)} tokens</div>
+        <div className="text-xs text-muted-foreground">{num(u.aiCalls)} AI requests</div>
       </Td>
       <Td className="whitespace-nowrap text-right tabular-nums">
         {u.searches > 0 || u.searchUsd > 0 ? (
@@ -233,7 +233,6 @@ function AccountRow({ u }: { u: SpendUser }) {
 
 function Body({ data }: { data: SpendView }) {
   const t = data.totals;
-  const ai = t.aiUsd + t.embeddingUsd;
   const p = data.prices;
   const lateStart = data.since != null && data.since > data.from;
   const showNoAccount = data.noAccount.totalUsd > 0;
@@ -250,13 +249,10 @@ function Body({ data }: { data: SpendView }) {
         <p className="text-xs text-muted-foreground">Counting started on {fmtDay(data.since)}; days before then show nothing.</p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat tone="brand" label={`Spent, ${data.days} ${data.days === 1 ? "day" : "days"}`} value={usd(t.totalUsd)} sub="AI, search and voice" />
-        <Stat label="This month so far" value={usd(data.thisMonthUsd)} sub={`${usd(data.monthEstimateUsd)} with Nylas`} />
-        <Stat label="AI" value={usd(ai)} sub={`${compact(t.inTokens + t.outTokens)} tokens`} />
-        <Stat label="Search" value={usd(t.searchUsd)} sub={`${num(t.searches)} ${t.searches === 1 ? "search" : "searches"}`} />
-        <Stat label="Interview voice" value={usd(t.voiceUsd)} sub="Deepgram" />
-        <Stat label="Nylas a month" value={usd(data.nylas.monthUsd)} sub={`${num(data.nylas.mailboxes)} ${data.nylas.mailboxes === 1 ? "mailbox" : "mailboxes"} connected`} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Stat tone="brand" label={`Spent in the last ${data.days} ${data.days === 1 ? "day" : "days"}`} value={usd(t.totalUsd)} sub="AI, search and interview voice" />
+        <Stat label="This month so far" value={usd(data.thisMonthUsd)} sub={`About ${usd(data.monthEstimateUsd)} by the end of the month, mailboxes included`} />
+        <Stat label="Mailboxes, each month" value={usd(data.nylas.monthUsd)} sub={`${num(data.nylas.mailboxes)} ${data.nylas.mailboxes === 1 ? "mailbox" : "mailboxes"} connected`} />
       </div>
 
       <Tabs
@@ -291,7 +287,7 @@ function Body({ data }: { data: SpendView }) {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr><Th>Model and prompt</Th><Th className="text-right">Calls</Th><Th className="text-right">Tokens in</Th><Th className="text-right">Tokens out</Th><Th className="text-right">Per call</Th><Th className="text-right">Cost</Th></tr>
+                <tr><Th>What it was asked</Th><Th className="text-right">Times</Th><Th className="tech text-right">Tokens in</Th><Th className="tech text-right">Tokens out</Th><Th className="text-right">Per call</Th><Th className="text-right">Cost</Th></tr>
               </thead>
               <tbody className="divide-y">
                 {data.aiByPurpose.map((a) => {
@@ -304,8 +300,8 @@ function Body({ data }: { data: SpendView }) {
                         {prompt && <div className="text-xs text-muted-foreground">{tier}</div>}
                       </Td>
                       <Td className="text-right tabular-nums">{num(a.calls)}</Td>
-                      <Td className="text-right tabular-nums">{compact(a.inTokens)}</Td>
-                      <Td className="text-right tabular-nums">{compact(a.outTokens)}</Td>
+                      <Td className="tech text-right tabular-nums">{compact(a.inTokens)}</Td>
+                      <Td className="tech text-right tabular-nums">{compact(a.outTokens)}</Td>
                       <Td className="text-right tabular-nums text-muted-foreground">{usd(a.calls ? a.costUsd / a.calls : 0)}</Td>
                       <Td className="text-right font-medium tabular-nums">{usd(a.costUsd)}</Td>
                     </tr>

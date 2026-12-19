@@ -5,7 +5,7 @@ import { CountryPill, Pill, Section, Stat, Td, Th } from "@/components/admin/pri
 import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, RETIRED, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import { UserCredits } from "@/components/admin/UserCredits";
-import { Tabs, useTab, Tech } from "@/components/admin/guide";
+import { Explain, Tabs, useTab, Tech } from "@/components/admin/guide";
 import {
   Btn, Confirm, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, Loading, money, num, PlanPill, Select,
   SourcePill, StatusDot, UsageBar, useLoad, useToast, words,
@@ -79,8 +79,8 @@ export function UserDetail() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Joined" value={fmtDay(a.joinedAt)} sub={fromNow(a.joinedAt)} />
         <Stat label="Last sign-in" value={a.lastSignInAt ? fromNow(a.lastSignInAt) : "Never"} sub={`${num(a.signIns30d)} sign-ins in 30 days`} />
-        <Stat label="Signed in now" value={num(a.activeSessions)} sub="devices or people" />
         <Stat label="Searches" value={num(o.searches30d)} sub="last 30 days" />
+        <Stat label="CVs saved" value={num(Object.values(o.resumesBySource || {}).reduce((t, n) => t + (n || 0), 0))} sub="all time" />
       </div>
 
       <Tabs
@@ -262,7 +262,7 @@ export function UserDetail() {
                     <span className="shrink-0 text-xs text-muted-foreground">{fmtDate(h.createdAt || h.at)}</span>
                   </div>
                   {h.details && Object.keys(h.details).length > 0 && (
-                    <div className="mt-0.5 break-words text-xs text-muted-foreground">
+                    <div className="tech mt-0.5 break-words text-xs text-muted-foreground">
                       {Object.entries(h.details).slice(0, 6).map(([k, v]) => `${words(k)}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(" · ")}
                     </div>
                   )}
@@ -408,12 +408,14 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
         {sub.source === "ADMIN_GRANT" && <Fact k="Given by" v={`${sub.adminGrantBy || "admin"}, ${fmtDay(sub.adminGrantedAt)}`} />}
         {sub.adminGrantNote && <Fact k="Note" v={sub.adminGrantNote} />}
       </dl>
-      <p className="text-xs text-muted-foreground">
-        {tester
-          ? "A test user: every limit at its highest and the features still in testing (global search). Only admins switch it on or off; off moves them to Free, with no email."
-          : explain[sub.source] || ""}
-        {paidBefore && " They paid before; that subscription has ended, so nothing stops a new plan."}
-      </p>
+      <Explain title="What the buttons below do">
+        <p>
+          {tester
+            ? "A test user: every limit at its highest and the features still in testing (global search). Only admins switch it on or off; off moves them to Free, with no email."
+            : explain[sub.source] || ""}
+          {paidBefore && " They paid before; that subscription has ended, so nothing stops a new plan."}
+        </p>
+      </Explain>
     </div>
   );
 }

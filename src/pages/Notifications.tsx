@@ -125,6 +125,7 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
   const [s, setS] = useState<NotificationSetting>(row.setting);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const changed = JSON.stringify(s) !== JSON.stringify(row.setting);
 
   const set = (patch: Partial<NotificationSetting>) => setS((prev) => ({ ...prev, ...patch }));
@@ -160,18 +161,33 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
   };
 
   return (
-    <div className="space-y-3 px-4 py-4" data-notification-type={row.type}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className="space-y-3 px-4 py-3" data-notification-type={row.type}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold">
-            {row.label}{" "}
-            {row.scheduled && <Pill tone="info">Reminder</Pill>} {s.inApp || s.email ? null : <Pill tone="warn">Off</Pill>}
+            {row.label} {s.inApp || s.email ? null : <Pill tone="warn">Off</Pill>}
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{row.description}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{summary(row, s, audiences)}</p>
         </div>
-        <p className="text-xs text-muted-foreground">{num(row.sentLastWeek)} in the bell this week</p>
+        <Btn
+          onClick={() => {
+            if (open || changed) {
+              setS(row.setting);
+              setError(null);
+              setOpen(false);
+            } else setOpen(true);
+          }}
+          aria-expanded={open || changed}
+        >
+          {changed ? "Cancel" : open ? "Close" : "Change"}
+        </Btn>
       </div>
 
+      {(open || changed) && (
+      <>
+      <p className="text-xs text-muted-foreground">
+        {row.description} {num(row.sentLastWeek)} went out in the last week.
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <Toggle on={s.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-3.5 w-3.5" />} />
         <Toggle on={s.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-3.5 w-3.5" />} />
@@ -267,8 +283,28 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
           <span className="self-center text-xs text-muted-foreground">Last changed by {row.setting.updatedBy}</span>
         )}
       </div>
+      </>
+      )}
     </div>
   );
+}
+
+/** "In the app and by email · to everyone · at most once a day", in one line. */
+function summary(row: NotificationRow, s: NotificationSetting, audiences: string[]): string {
+  if (!s.inApp && !s.email) return "Turned off: nobody gets it.";
+  const how = s.inApp && s.email ? "In the app and by email" : s.inApp ? "In the app only" : "By email only";
+  const who =
+    s.audience.length === 0 || s.audience.length === audiences.length
+      ? "to everyone"
+      : `to ${s.audience.map((a) => AUDIENCE_LABEL[a] || a).join(", ")}`;
+  const when = row.scheduled
+    ? `${s.frequency === "WEEKLY" ? `every ${WEEKDAYS[(s.weekday || 1) - 1]}` : "every day"} at ${hourLabel(s.hour)}`
+    : s.everyHours > 0
+      ? s.everyHours % 24 === 0
+        ? `at most once every ${s.everyHours === 24 ? "day" : `${s.everyHours / 24} days`}`
+        : `at most once every ${s.everyHours} hours`
+      : "every time it happens";
+  return `${how}, ${who}, ${when}.`;
 }
 
 const EMPTY_DRAFT: AnnouncementDraft = { title: "", body: "", link: "", action: "", inApp: true, email: false, audience: [] };
@@ -598,7 +634,7 @@ export function Notifications() {
         ) : data ? (
           <>
             <p className="text-sm text-muted-foreground">
-              These go out by themselves when something happens, like credits running low or a hiring job needing a look. For each one, choose In the app, Email or both, and which plans get it.
+              These go out by themselves, like when credits run low. Press Change on one to choose how it goes out and who gets it.
             </p>
             {GROUPS.map((g) => {
               const rows = data.types.filter((t) => t.group === g.key);

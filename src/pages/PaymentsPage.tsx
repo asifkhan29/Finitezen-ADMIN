@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { CountryFilter, CountryPill, ExportBtn, Pill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
+import { CountryFilter, CountryPill, Pill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { adminPaymentApi , PaymentsLedgerResponse } from "@/components/admin/api/adminPaymentService";
 import type { Country } from "@/mock/data";
-import { money, PlanPill } from "@/components/admin/kit";
+import { money, PlanPill, words } from "@/components/admin/kit";
 import { PaymentSwitches } from "@/components/admin/PaymentSwitches";
 
 const formatDate = (isoString: string | null) => {
@@ -70,7 +70,6 @@ export function PaymentsPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <SearchInput value={q} onChange={setQ} placeholder="Search by email or payment id" />
           <CountryFilter value={country} onChange={setCountry} />
-          {/* <ExportBtn /> */}
         </div>
       </div>
 
@@ -104,7 +103,7 @@ export function PaymentsPage() {
                   </Td>
                   <Td>
                     <Pill tone={p.status?.toLowerCase() === "paid" ? "ok" : "bad"}>
-                      {p.status?.toUpperCase() || "UNKNOWN"}
+                      {words(p.status) || "Unknown"}
                     </Pill>
                   </Td>
                   <Td className="tabular-nums font-semibold whitespace-nowrap">{money(Math.round(p.amount * 100), p.currency || "usd")}</Td>
@@ -120,7 +119,7 @@ export function PaymentsPage() {
                         View <ExternalLink className="h-3 w-3" />
                       </a>
                     ) : (
-                      <span className="text-xs text-muted-foreground">N/A</span>
+                      <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </Td>
                 </tr>

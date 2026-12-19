@@ -45,7 +45,7 @@ export function Stat({
         <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: "var(--gradient-brand)" }} />
       )}
       <div className="flex items-start justify-between gap-3">
-        <div className="text-xs uppercase tracking-wider text-muted-foreground font-medium">{label}</div>
+        <div className="text-sm font-medium text-muted-foreground">{label}</div>
         {Icon && (
           <div className="h-8 w-8 rounded-lg grid place-items-center bg-accent text-accent-foreground">
             <Icon className="h-4 w-4" />

@@ -1,6 +1,6 @@
 import { Explain, Tabs, useTab, type TabDef } from "@/components/admin/guide";
 import { Fragment, useMemo, useState } from "react";
-import { AlertTriangle, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Pill, Section, Td, Th } from "@/components/admin/primitives";
 import {
   adminCreditsApi,
@@ -14,7 +14,7 @@ import {
   type PlanCredits,
 } from "@/components/admin/api/adminCreditsApi";
 import { PLAN_LABEL } from "@/components/admin/api/adminApi";
-import { Btn, Confirm, Dialog, ErrorBox, fmtDate, inputCls, Loading, PageTitle, useLoad, useToast } from "@/components/admin/kit";
+import { Btn, Confirm, countryName, Dialog, ErrorBox, fmtDate, inputCls, Loading, PageTitle, useLoad, useToast } from "@/components/admin/kit";
 
 /* CREDITS: the whole price list in one place.
 
@@ -105,7 +105,9 @@ export function Credits() {
         profit={
           <>
             <Profit o={data} />
-            <AiBilling o={data} />
+            <div className="tech block">
+              <AiBilling o={data} />
+            </div>
           </>
         }
         prices={<Prices o={data} run={guarded.run} />}
@@ -167,7 +169,7 @@ function Profit({ o }: { o: CreditsOverview }) {
         <div className="grid gap-3 sm:grid-cols-3">
           {floors.map((f) => (
             <div key={f.country} className="rounded-lg border p-3">
-              <p className="text-xs text-muted-foreground">Cheapest credit · {f.country}</p>
+              <p className="text-xs text-muted-foreground">Least we earn per credit in {countryName(f.country)}</p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{usd(f.usdPerCredit)}</p>
               <p className="text-xs text-muted-foreground">from {f.cheapestFrom}, after card fees</p>
             </div>
@@ -187,7 +189,7 @@ function Profit({ o }: { o: CreditsOverview }) {
         )}
         {warn.length > 0 && (
           <p className="text-xs text-amber-700 dark:text-amber-400">
-            Thin margin (under the warning line): {warn.map((m) => `${m.feature} in ${m.country} (${pct(m.margin)})`).join(", ")}.
+            Only a little profit on: {warn.map((m) => `${featureLabel(o, m.feature)} (${pct(m.margin)})`).join(", ")}.
           </p>
         )}
         <Explain>
@@ -343,7 +345,12 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
             </label>
           ))}
         </div>
-        <div className="grid gap-3 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
+        <details className="group border-t pt-4" data-advanced-rates>
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+            Advanced: AI billing and top-up price
+          </summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {RATE_FIELDS.map((f) => {
             const raw = Number(form[f.key] ?? 0);
             const shown = f.rupees ? raw / 100 : raw;
@@ -370,6 +377,7 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
             );
           })}
         </div>
+        </details>
         {err && <ErrorBox message={err} />}
         <div className="flex gap-2">
           <Btn tone="primary" onClick={() => save()} busy={busy} disabled={!dirty}>
@@ -412,6 +420,11 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
 
 type Run = (save: (allowLoss: boolean) => Promise<CreditsOverview>, done: string) => Promise<void>;
 
+/** A feature's name from its code, for lines that only carry the code. */
+function featureLabel(o: CreditsOverview, code: string) {
+  return o.features.find((f) => f.feature === code)?.label || code;
+}
+
 function worstMargin(margins: Margin[], feature: string): Margin | null {
   const mine = margins.filter((m) => m.feature === feature);
   if (!mine.length) return null;
@@ -427,20 +440,24 @@ function Prices({ o, run }: { o: CreditsOverview; run: Run }) {
   }, [o.features]);
 
   return (
-    <Section title="What each thing costs" action={<span className="text-xs text-muted-foreground">credits per unit</span>}>
-      <p className="px-4 pt-3 text-xs text-muted-foreground">
-        Users never see this list. AI work marked "billed by tokens" is charged for the tokens it really uses, at the
-        rate in Settings; its number here is only the balance a user needs before it starts.
-      </p>
+    <Section title="What each thing costs in credits">
+      <div className="px-4 pt-3">
+        <Explain title="How to read this list">
+          <p>Users never see this list. “Costs us” is our cost for one use; “Profit” is what's left from the cheapest credit we sell.</p>
+          <p>
+            Work marked “Charged by AI use” is charged for the AI it really uses, at the rate in Settings. Its number here
+            is only the balance a user needs before it starts.
+          </p>
+        </Explain>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b text-left">
               <Th>Feature</Th>
               <Th className="text-right">Credits</Th>
-              <Th>By country</Th>
               <Th className="text-right">Costs us</Th>
-              <Th className="text-right">Worst margin</Th>
+              <Th className="text-right">Profit</Th>
               <Th> </Th>
             </tr>
           </thead>
@@ -448,7 +465,7 @@ function Prices({ o, run }: { o: CreditsOverview; run: Run }) {
             {groups.map(([group, rows]) => (
               <Fragment key={group}>
                 <tr className="bg-muted/40">
-                  <Td colSpan={6} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Td colSpan={5} className="text-xs font-semibold text-muted-foreground">
                     {group}
                   </Td>
                 </tr>
@@ -456,29 +473,27 @@ function Prices({ o, run }: { o: CreditsOverview; run: Run }) {
                   const w = worstMargin(o.economics.margins, f.feature);
                   return (
                     <tr key={f.feature} className="border-b last:border-0">
-                      <Td>
+                      <Td title={f.about}>
                         <div className="font-medium">{f.label}</div>
-                        <div className="text-xs text-muted-foreground">{f.unit} · {f.about}</div>
+                        <div className="text-xs text-muted-foreground">{f.unit}</div>
                       </Td>
                       <Td className="text-right tabular-nums">
                         {fmtCredits(f.credits)}
                         {f.billing === "TOKENS" && (
                           <div className="text-xs text-muted-foreground" data-billed-by-tokens>
-                            billed by tokens · needed to start
+                            Charged by AI use
                           </div>
                         )}
-                        {f.changed && <div className="text-xs text-muted-foreground">default {fmtCredits(f.defaultCredits)}</div>}
-                      </Td>
-                      <Td className="text-xs">
-                        {Object.keys(f.countries).length
-                          ? Object.entries(f.countries).map(([c, v]) => `${c} ${fmtCredits(v)}`).join(" · ")
-                          : <span className="text-muted-foreground">same everywhere</span>}
+                        {Object.entries(f.countries).map(([c, v]) => (
+                          <div key={c} className="text-xs text-muted-foreground">{countryName(c)}: {fmtCredits(v)}</div>
+                        ))}
+                        {f.changed && <div className="text-xs text-muted-foreground">was {fmtCredits(f.defaultCredits)}</div>}
                       </Td>
                       <Td className="text-right tabular-nums">{usd(f.costUsd)}</Td>
                       <Td className="text-right">
                         {w ? (
                           <Pill tone={w.loss ? "bad" : w.warn ? "warn" : "ok"}>
-                            {pct(w.margin)} {w.country}
+                            {w.loss ? `Loses ${pct(-w.margin)}` : w.warn ? `Small: ${pct(w.margin)}` : pct(w.margin)}
                           </Pill>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
@@ -708,7 +723,7 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
               <Th>Pack</Th>
               <Th className="text-right">Credits</Th>
               <Th className="text-right">Lasts</Th>
-              <Th>India price (GST added at checkout)</Th>
+              <Th>Price in India</Th>
               <Th>On sale</Th>
               <Th> </Th>
             </tr>
@@ -718,7 +733,7 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
               <tr key={p.code} className="border-b last:border-0">
                 <Td>
                   <div className="font-medium">{p.name}</div>
-                  <div className="text-xs text-muted-foreground">{p.code}</div>
+                  <div className="tech text-xs text-muted-foreground">{p.code}</div>
                 </Td>
                 <Td className="text-right tabular-nums">{fmtCredits(p.credits)}</Td>
                 <Td className="text-right tabular-nums">{p.validityDays} days</Td>
@@ -744,12 +759,13 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
           </tbody>
         </table>
       </div>
-      <p className="px-4 pb-3 text-xs text-muted-foreground">
-        A pack's price is its credits times the top-up rate in Settings, before GST, and is sold in India only. 18% GST is
-        added at checkout. It is paid as a one-time Razorpay order made for the total when someone buys, so a top-up has
-        no Razorpay plan or price id: Razorpay plans are only for monthly or yearly charges. Taking a pack off
-        sale keeps the credits people already bought; deleting it does too.
-      </p>
+      <div className="px-4 pb-3">
+        <Explain title="How top-up prices work">
+          <p>A pack's price is its credits times the top-up price in Settings, plus 18% GST at checkout. Sold in India only.</p>
+          <p>It's a one-time Razorpay payment, so a pack needs no Razorpay plan.</p>
+          <p>Taking a pack off sale or deleting it keeps the credits people already bought.</p>
+        </Explain>
+      </div>
       {editing && (
         <PackDialog
           start={editing.pack}

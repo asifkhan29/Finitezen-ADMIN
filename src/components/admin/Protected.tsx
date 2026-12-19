@@ -24,17 +24,17 @@ const SystemLoader = () => {
               Finitezen AI
             </div>
             <div className="text-xs text-muted-foreground">
-              Admin Console
+              Admin
             </div>
           </div>
         </div>
 
         <div className="w-full space-y-4 my-4">
           <h1 className="text-lg font-semibold tracking-tight text-left">
-            Verifying Session
+            Checking you&apos;re signed in
           </h1>
           <p className="text-xs text-muted-foreground text-left mt-1">
-            Establishing link with the security workspace cluster.
+            This takes a second.
           </p>
 
           {/* Synchronized Action Progress Module */}
@@ -42,8 +42,7 @@ const SystemLoader = () => {
             className="w-full rounded-lg py-3 text-sm font-medium text-primary-foreground shadow-[var(--shadow-glow)] flex items-center justify-center gap-2"
             style={{ background: "var(--gradient-brand)" }}
           >
-            <Loader2 className="h-4 w-4 animate-spin" /> Authorizing Access
-            Node...
+            <Loader2 className="h-4 w-4 animate-spin" /> One moment…
           </div>
         </div>
       </div>

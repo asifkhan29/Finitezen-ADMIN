@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Pill, SearchInput, Section, Stat, Td, Th } from "@/components/admin/primitives";
 import { adminApi } from "@/components/admin/api/adminApi";
-import { Bars, Empty, ErrorBox, fmtDate, fmtDay, Loading, num, Select, UsageBar, useLoad, words } from "@/components/admin/kit";
+import { Bars, Empty, ErrorBox, fmtDate, fmtDay, Loading, num, Select, UsageBar, useLoad, words, countryName } from "@/components/admin/kit";
 import { jobTone } from "./Agent";
 
 /** One hiring job: its budget, every candidate and what the agent did. */
@@ -42,7 +42,7 @@ export function AgentJob() {
           <span className="text-muted-foreground">
             for <Link to={`/users/${j.ownerUserId}`} className="hover:underline">{j.ownerEmail || j.ownerUserId}</Link>
           </span>
-          {j.market && <Pill tone="muted">{j.market}</Pill>}
+          {j.market && <Pill tone="muted">{countryName(j.market)}</Pill>}
           {j.scope && <Pill tone="muted">{words(j.scope)}</Pill>}
           {j.decisionMode && <Pill tone="muted">{words(j.decisionMode)}</Pill>}
         </div>
@@ -65,7 +65,7 @@ export function AgentJob() {
           <div className="space-y-4 p-4">
             <UsageBar label="Emails" used={j.outreachSpent} max={j.outreachGranted} />
             <UsageBar label="Interviews" used={j.interviewsSpent} max={j.interviewsGranted} />
-            <UsageBar label="AI tokens" used={j.tokensSpent} max={j.tokensGranted} />
+            <div className="tech block"><UsageBar label="AI work (tokens)" used={j.tokensSpent} max={j.tokensGranted} /></div>
           </div>
         </Section>
         <Section title="Candidates by stage">
@@ -100,10 +100,10 @@ export function AgentJob() {
                     <Td>
                       <div className="text-xs font-medium">{words(c.stage)}</div>
                       {(c.stageReason || c.disqualificationReason) && (
-                        <div className="max-w-[260px] text-xs text-muted-foreground">{c.disqualificationReason || c.stageReason}</div>
+                        <div className="max-w-[260px] text-xs text-muted-foreground">{c.disqualificationReason ? words(c.disqualificationReason) : c.stageReason}</div>
                       )}
                     </Td>
-                    <Td className="tabular-nums">{c.matchScore != null ? Math.round(c.matchScore) : "—"}</Td>
+                    <Td className="tabular-nums">{c.matchScore != null ? `${Math.round(c.matchScore)} / 100` : "—"}</Td>
                     <Td className="whitespace-nowrap text-muted-foreground">{fmtDate(c.lastContactedAt)}</Td>
                     <Td className="whitespace-nowrap text-muted-foreground">{fmtDate(c.lastInboundAt)}</Td>
                   </tr>

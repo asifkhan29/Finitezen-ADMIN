@@ -23,10 +23,10 @@ export type Guide = { what: string; tips?: string[] };
 /** By the page's address. "/users/" is one person's page. */
 export const PAGE_GUIDE: Record<string, Guide> = {
   "/": {
-    what: "A quick look at how FiniteZen is doing: accounts, plans, usage and money.",
+    what: "Start here: what needs a look today, and the few numbers that matter.",
     tips: [
-      "Change the period in “In this period” to compare the last week, month or quarter.",
-      "Links on a card open the full list behind it.",
+      "“Needs a look” lists only what someone should act on. When it says All clear, nothing is waiting.",
+      "“More numbers” at the bottom opens everything else.",
     ],
   },
   "/users": {
@@ -89,8 +89,8 @@ export const PAGE_GUIDE: Record<string, Guide> = {
   "/agent": {
     what: "Hiring agent jobs on every account. You can read them here; only the account's owner runs, pauses or approves them.",
   },
-  "/activity": { what: "Resumes saved and emails sent, across every account." },
-  "/nylas": { what: "Every connected mailbox, and whether it's working." },
+  "/activity": { what: "CVs saved and emails sent, across every account." },
+  "/nylas": { what: "Every connected mailbox, and whether it's still working." },
   "/limits": { what: "How much each person has used, against what their plan allows." },
   "/features": {
     what: "Open a feature to everyone, keep it for test users, or close it.",

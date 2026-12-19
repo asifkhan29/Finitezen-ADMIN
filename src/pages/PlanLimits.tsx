@@ -132,15 +132,15 @@ export function PlanLimits() {
       <li key={line.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3" data-limit={line.key}>
         <label htmlFor={id} className="min-w-[14rem] flex-1 text-sm">
           {name(line)}
-          <span className="mt-0.5 block text-xs text-muted-foreground">
-            {!cell.own
-              ? `Same as ${v.followsLabel}: change it there.`
-              : cell.changed
-                ? `Changed · default ${fmt(cell.codeDefault)}`
-                : cell.value !== cell.codeDefault
-                  ? `Follows another limit · default ${fmt(cell.codeDefault)}`
-                  : "Default"}
-          </span>
+          {(!cell.own || cell.changed || cell.value !== cell.codeDefault) && (
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              {!cell.own
+                ? `Same as ${v.followsLabel}: change it there.`
+                : cell.changed
+                  ? `You changed this. It was ${fmt(cell.codeDefault)}.`
+                  : `Follows another limit. Normally ${fmt(cell.codeDefault)}.`}
+            </span>
+          )}
         </label>
         {cell.own ? (
           <div className="flex items-center gap-2">
@@ -231,11 +231,12 @@ export function PlanLimits() {
 
       <Compare view={data} />
 
-      <p className="text-xs text-muted-foreground">
-        Lowering a limit takes nothing back: someone already over it just can't use more until it resets, and mailboxes already
-        connected stay connected. Plans you add on the Plans page use the limits of the plan they're based on. Every change is in
-        the audit log.
-      </p>
+      <Explain title="What happens when you lower a limit">
+        <p>
+          Nothing is taken back: someone already over it just can't use more until it resets, and mailboxes already connected
+          stay connected. Plans you add on the Plans page use the limits of the plan they're based on. Every change is recorded.
+        </p>
+      </Explain>
 
       {(changes.length > 0 || bad) && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur" data-savebar>

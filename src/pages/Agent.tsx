@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Pill, SearchInput, Section, Stat, Td, Th } from "@/components/admin/primitives";
 import { adminApi } from "@/components/admin/api/adminApi";
-import { Bars, DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, PageTitle, Select, useLoad, words } from "@/components/admin/kit";
+import { Bars, countryName, DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, PageTitle, Select, useLoad, words } from "@/components/admin/kit";
 
 export const JOB_STATUSES = ["PENDING", "RUNNING", "WATCHING", "AWAITING_APPROVAL", "PAUSED", "COMPLETED", "FAILED", "CANCELLED"];
 
@@ -45,7 +45,7 @@ export function Agent() {
             <Stat label="New jobs" value={num(s.jobsCreated)} sub={`last ${s.days} days`} />
             <Stat label="Emails sent" value={num(s.outreachSent)} sub={`last ${s.days} days`} />
             <Stat label="Interviews booked" value={num(s.interviewsBooked)} sub={`last ${s.days} days`} />
-            <Stat label="AI cost (estimate)" value={`$${(s.estimatedAiCostUsd || 0).toFixed(2)}`} sub={`${num(s.tokensSpent)} tokens`} />
+            <Stat label="AI cost (estimate)" value={`$${(s.estimatedAiCostUsd || 0).toFixed(2)}`} sub={`last ${s.days} days`} />
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Section title="Jobs by status">
@@ -76,7 +76,7 @@ export function Agent() {
         title={jobs.data ? `Jobs (${jobs.data.length})` : "Jobs"}
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <SearchInput value={q} onChange={setQ} placeholder="Title, owner or job id" />
+            <SearchInput value={q} onChange={setQ} placeholder="Job title or owner" />
             <Select label="Status" value={status} onChange={setStatus} options={[{ value: "All", label: "Every status" }, ...JOB_STATUSES.map((v) => ({ value: v, label: words(v) }))]} />
           </div>
         }
@@ -97,12 +97,12 @@ export function Agent() {
                   <tr key={j.id} className="hover:bg-muted/30">
                     <Td>
                       <Link to={`/agent/${j.id}`} className="font-medium hover:underline">{j.title || "Untitled job"}</Link>
-                      <div className="text-xs text-muted-foreground">{[j.market, words(j.decisionMode)].filter((x) => x && x !== "—").join(" · ")}</div>
+                      <div className="text-xs text-muted-foreground">{[countryName(j.market), words(j.decisionMode)].filter((x) => x && x !== "—").join(" · ")}</div>
                     </Td>
                     <Td><Link to={`/users/${j.ownerUserId}`} className="block max-w-[200px] truncate hover:underline" title={j.ownerEmail || ""}>{j.ownerEmail || j.ownerUserId}</Link></Td>
                     <Td>
                       <Pill tone={jobTone(j.status)}>{words(j.status)}</Pill>
-                      {j.pauseReason && <div className="mt-1 max-w-[180px] truncate text-xs text-muted-foreground" title={j.pauseReason}>{j.pauseReason}</div>}
+                      {j.pauseReason && <div className="mt-1 max-w-[180px] truncate text-xs text-muted-foreground" title={j.pauseReason}>{words(j.pauseReason)}</div>}
                     </Td>
                     <Td className="tabular-nums">{num(j.candidates)}</Td>
                     <Td className="whitespace-nowrap tabular-nums">{num(j.outreachSpent)} / {num(j.outreachGranted)}</Td>

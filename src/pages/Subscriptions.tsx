@@ -109,7 +109,7 @@ export function Subscriptions() {
 function PlanMoveReport() {
   const { data, error } = useLoad<PlanMoveRecord | null>(() => adminApi.planMove(), []);
   const [open, setOpen] = useState(false);
-  if (error) return <p className="text-xs text-muted-foreground">Couldn't read the plan move report: {error}</p>;
+  if (error) return <p className="tech text-xs text-muted-foreground">Couldn't read the plan move report: {error}</p>;
   if (!data) return null;
   const r = data.report || {};
   const payers = r.stripePayersMoved || [];
@@ -118,7 +118,11 @@ function PlanMoveReport() {
   const done = (data.status || "").toUpperCase() === "DONE";
   const from = Object.entries(r.movedFrom || {}).map(([k, n]) => `${n} from ${PLAN_LABEL[planCodeOf(k)] || k}`);
 
+  // A finished move with nothing left to do is history: shown only with technical details on.
+  const quiet = done && payers.length === 0 && problems.length === 0;
+
   return (
+    <div className={quiet ? "tech block" : ""}>
     <Section
       title="Plan move, December 2026"
       action={
@@ -166,6 +170,7 @@ function PlanMoveReport() {
         )}
       </div>
     </Section>
+    </div>
   );
 }
 

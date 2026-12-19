@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 // 1. UPDATED IMPORT FROM react-router-dom
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
-import { CountryFilter, CountryPill, Pill, SearchInput, Section, Th } from "@/components/admin/primitives";
+import { CountryFilter, Pill, SearchInput, Section, Th } from "@/components/admin/primitives";
 import { adminLimitsApi, AdminUserLimitDto } from "@/components/admin/api/adminLimitsService";
 import type { Country } from "@/mock/data";
 import { Dropdown } from "@/components/admin/Dropdown";
@@ -18,26 +18,19 @@ const tierTone = (r: string) => {
   return name === "Free" ? "muted" : name === "Test user" ? "warn" : name.startsWith("Agency") || name === "Company" ? "info" : "ok";
 };
 
+/** "9 of 50" over a thin bar that turns amber, then red, as it fills. */
 function LimitCell({ used, cap }: { used: number; cap: number }) {
   const pct = Math.min(100, Math.round((used / Math.max(1, cap)) * 100));
-  const remaining = Math.max(0, cap - used);
-  
   return (
-    <td className="px-4 py-3 min-w-[150px]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="tabular-nums text-sm font-medium">
-          {used.toLocaleString()} <span className="text-muted-foreground text-xs font-normal">/ {cap.toLocaleString()}</span>
-        </span>
-      </div>
-      <div className="mt-1.5 h-1.5 rounded-full bg-muted overflow-hidden">
-        <div 
-          className={`h-full transition-all duration-500 ${pct > 90 ? "bg-red-500" : pct > 60 ? "bg-amber-500" : "bg-emerald-500"}`} 
-          style={{ width: `${pct}%` }} 
+    <td className="min-w-[110px] px-4 py-3 align-top" title={`${pct}% used, ${Math.max(0, cap - used).toLocaleString()} left`}>
+      <span className="tabular-nums text-sm">
+        <b className="font-medium">{used.toLocaleString()}</b> <span className="text-xs text-muted-foreground">of {cap.toLocaleString()}</span>
+      </span>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={`h-full ${pct >= 100 ? "bg-red-500" : pct > 80 ? "bg-amber-500" : "bg-emerald-500"}`}
+          style={{ width: `${pct}%` }}
         />
-      </div>
-      <div className="mt-1 flex justify-between text-xs text-muted-foreground tabular-nums">
-        <span>{pct}% used</span>
-        <span>{remaining.toLocaleString()} left</span>
       </div>
     </td>
   );
@@ -93,8 +86,8 @@ export function LimitsPage() {
         <div>
           <h1 className="text-xl font-semibold">Usage</h1>
           <p className="text-sm text-muted-foreground">
-            What each person has used today (interviews: this month) against their plan. Each plan's limits are on{" "}
-            <Link to="/plans" className="text-primary hover:underline">Plans</Link>.
+            Used today, out of what their plan allows. Red means they've reached the limit. Change the limits on{" "}
+            <Link to="/plan-limits" className="text-primary hover:underline">Plan limits</Link>.
           </p>
           {error && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{error}</p>}
         </div>
@@ -119,10 +112,9 @@ export function LimitsPage() {
             <thead className="text-xs text-muted-foreground bg-muted/40">
               <tr>
                 <Th>Person</Th>
-                <Th>Country</Th>
                 <Th>Plan</Th>
                 <Th>Searches today</Th>
-                <Th>Mailboxes</Th>
+                <Th>Mailboxes connected</Th>
                 <Th>Emails today</Th>
                 <Th>Interviews this month</Th>
               </tr>
@@ -137,7 +129,6 @@ export function LimitsPage() {
                     </Link>
                     <div className="text-xs text-muted-foreground truncate max-w-[150px]">{u.email}</div>
                   </td>
-                  <td className="px-4 py-3 align-top"><CountryPill c={(u.country as Country) || "US"} /></td>
                   <td className="px-4 py-3 align-top">
                     <Pill tone={tierTone(u.role)}>{tierLabel(u.role)}</Pill>
                   </td>

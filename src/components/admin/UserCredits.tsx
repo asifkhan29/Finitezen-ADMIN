@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Gift, MinusCircle, Undo2 } from "lucide-react";
+import { ChevronDown, Gift, MinusCircle, Undo2 } from "lucide-react";
 import { Pill, Section, Td, Th } from "./primitives";
 import {
   adminCreditsApi,
@@ -9,7 +9,7 @@ import {
   type ChargeRow,
   type TopUpRow,
 } from "./api/adminCreditsApi";
-import { Btn, Dialog, ErrorBox, fmtDate, inputCls, useLoad, useToast } from "./kit";
+import { Btn, Dialog, ErrorBox, featureName, fmtDate, inputCls, useLoad, useToast, words } from "./kit";
 
 /* ONE ACCOUNT'S CREDITS, on the user's page: what's left and when it
    expires, every charge (refund one, or part of one), every top-up (refund
@@ -25,6 +25,16 @@ const TYPE_TONE: Record<string, "muted" | "ok" | "warn" | "bad" | "info"> = {
   EXPIRE: "warn",
   ADMIN_REMOVE: "bad",
   CLAWBACK: "bad",
+};
+
+const TYPE_NAME: Record<string, string> = {
+  GRANT: "Added",
+  ADMIN_ADD: "Given by us",
+  SPEND: "Spent",
+  REFUND: "Refunded",
+  EXPIRE: "Expired",
+  ADMIN_REMOVE: "Taken by us",
+  CLAWBACK: "Taken back",
 };
 
 type Panel =
@@ -74,6 +84,7 @@ export function UserCredits({ userId }: { userId: string }) {
 
 function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) {
   const lots = a.balance.lots.filter((l) => l.remaining > 0);
+  const [history, setHistory] = useState(false);
   return (
     <>
       <div className="flex flex-wrap items-end gap-6">
@@ -103,7 +114,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
         <div className="flex flex-wrap gap-2">
           {lots.map((l) => (
             <span key={l.id} className="rounded-lg border px-2.5 py-1.5 text-xs">
-              <b>{l.label || l.source}</b> {fmtCredits(l.remaining)}/{fmtCredits(l.granted)}
+              <b>{l.label || featureName(l.source)}</b> {fmtCredits(l.remaining)}/{fmtCredits(l.granted)}
               {l.expiresAt && <span className="text-muted-foreground"> · until {fmtDate(l.expiresAt, false)}</span>}
             </span>
           ))}
@@ -112,7 +123,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
 
       {a.topUps.length > 0 && (
         <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Top-ups</p>
+          <p className="mb-1 text-sm font-semibold">Top-ups</p>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
@@ -130,7 +141,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                     <Td>{fmtDate(t.paidAt ?? t.createdAt)}</Td>
                     <Td>
                       {t.packName} · {fmtCredits(t.credits)} credits
-                      <div className="text-xs text-muted-foreground">{t.provider}</div>
+                      <div className="tech text-xs text-muted-foreground">{t.provider}</div>
                     </Td>
                     <Td>
                       {t.amountShown}
@@ -142,7 +153,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                     </Td>
                     <Td>
                       <Pill tone={t.status === "PAID" ? "ok" : t.status === "DISPUTED" ? "bad" : t.status.includes("REFUNDED") ? "info" : "muted"}>
-                        {t.status.toLowerCase().replace("_", " ")}
+                        {words(t.status)}
                       </Pill>
                     </Td>
                     <Td className="text-right">
@@ -160,8 +171,20 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
         </div>
       )}
 
+      <button
+        type="button"
+        onClick={() => setHistory((v) => !v)}
+        aria-expanded={history}
+        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+      >
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${history ? "rotate-180" : ""}`} />
+        {history ? "Hide what they spent credits on" : `What they spent credits on (${a.charges.length})`}
+      </button>
+
+      {history && (
+      <>
       <div>
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Charges (last 100)</p>
+        <p className="mb-1 text-sm font-semibold">Spent on (newest 100)</p>
         {a.charges.length === 0 ? (
           <p className="text-muted-foreground">None yet.</p>
         ) : (
@@ -181,9 +204,9 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                   <tr key={c.id} className="border-b last:border-0">
                     <Td>{fmtDate(c.at)}</Td>
                     <Td>
-                      {c.feature}
+                      {featureName(c.feature)}
                       {c.units > 1 ? ` × ${c.units}` : ""}
-                      {c.ref && <div className="truncate text-xs text-muted-foreground" title={c.ref}>{c.ref}</div>}
+                      {c.ref && <div className="tech truncate text-xs text-muted-foreground" title={c.ref}>{c.ref}</div>}
                     </Td>
                     <Td className="text-right tabular-nums">{fmtCredits(c.credits)}</Td>
                     <Td className="text-right tabular-nums">{c.refunded > 0 ? fmtCredits(c.refunded) : ""}</Td>
@@ -201,7 +224,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
       </div>
 
       <div>
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ledger (last 100)</p>
+        <p className="mb-1 text-sm font-semibold">Every credit in and out (newest 100)</p>
         <div className="max-h-72 overflow-auto">
           <table className="w-full">
             <tbody>
@@ -209,10 +232,10 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                 <tr key={h.id} className="border-b last:border-0">
                   <Td className="whitespace-nowrap">{fmtDate(h.at)}</Td>
                   <Td>
-                    <Pill tone={TYPE_TONE[h.type] ?? "muted"}>{h.type.toLowerCase().replace("_", " ")}</Pill>
+                    <Pill tone={TYPE_TONE[h.type] ?? "muted"}>{TYPE_NAME[h.type] ?? words(h.type)}</Pill>
                   </Td>
                   <Td>
-                    {h.feature ?? h.source ?? ""}
+                    {featureName(h.feature ?? h.source)}
                     {h.note && <div className="text-xs text-muted-foreground">{h.note}</div>}
                     {h.actor && <div className="text-xs text-muted-foreground">by {h.actor}</div>}
                   </Td>
@@ -227,6 +250,8 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
           </table>
         </div>
       </div>
+      </>
+      )}
     </>
   );
 }
