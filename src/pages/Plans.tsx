@@ -28,12 +28,13 @@ const COUNTRIES: { code: string; label: string; currency: string }[] = [
   { code: "SA", label: "Saudi Arabia", currency: "sar" },
 ];
 const SUGGESTED: Record<string, Record<string, string>> = {
-  // 15 December 2026: India down, the US about 20% up, Saudi Arabia about 5% up
-  // (docs/pricing-india-report.md). A plan on sale at an old amount keeps it until
-  // its new Stripe price / Razorpay plan is saved here.
-  FREELANCER_PRO: { US: "59", IN: "999", SA: "199" }, // Starter
-  FREELANCER_ELITE: { US: "119", IN: "2499", SA: "419" }, // Growth
-  AGENCY_PRO: { US: "239", IN: "6499", SA: "849" }, // Agency
+  // India: the pricing sheet's ₹1,499 / ₹3,499 / ₹6,999 before GST (back on
+  // 19 December 2026). US and Saudi: the 15 December prices (docs/pricing-india-report.md).
+  // A plan on sale at an old amount keeps it until its new Stripe price /
+  // Razorpay plan is saved here.
+  FREELANCER_PRO: { US: "59", IN: "1499", SA: "199" }, // Starter
+  FREELANCER_ELITE: { US: "119", IN: "3499", SA: "419" }, // Growth
+  AGENCY_PRO: { US: "239", IN: "6999", SA: "849" }, // Agency
 };
 /** Billed yearly: ten months' price for twelve. */
 const SUGGESTED_YEARLY: Record<string, Record<string, string>> = Object.fromEntries(
