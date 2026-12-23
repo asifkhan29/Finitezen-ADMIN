@@ -7,26 +7,40 @@ import { lazy, Suspense } from 'react';
 import { Loading } from './components/admin/kit';
 
 // Each page loads when it's first opened, so signing in stays quick.
+// What each page and its parts are for: components/admin/pages.ts.
 const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
   lazy(() => load().then((m) => ({ default: m[name] })));
-const ActivityLogs = page(() => import('./pages/ActivityLogs'), 'ActivityLogs');
-const NylasMonitor = page(() => import('./pages/NylasMonitor'), 'NylasMonitor');
-const FeedbackDesk = page(() => import('./pages/FeedbackDesk'), 'FeedbackDesk');
-const SupportDesk = page(() => import('./pages/FeedbackDesk'), 'SupportDesk');
-const PaymentsPage = page(() => import('./pages/PaymentsPage'), 'PaymentsPage');
-const LimitsPage = page(() => import('./pages/LimitsPage'), 'LimitsPage');
-const Users = page(() => import('./pages/Users'), 'Users');
+const People = page(() => import('./pages/People'), 'People');
 const UserDetail = page(() => import('./pages/UserDetail'), 'UserDetail');
-const SignIns = page(() => import('./pages/SignIns'), 'SignIns');
+const Messages = page(() => import('./pages/Messages'), 'Messages');
+const Notifications = page(() => import('./pages/Notifications'), 'Notifications');
 const Plans = page(() => import('./pages/Plans'), 'Plans');
-const Subscriptions = page(() => import('./pages/Subscriptions'), 'Subscriptions');
+const Credits = page(() => import('./pages/Credits'), 'Credits');
+const Money = page(() => import('./pages/Money'), 'Money');
 const Agent = page(() => import('./pages/Agent'), 'Agent');
 const AgentJob = page(() => import('./pages/AgentJob'), 'AgentJob');
-const Features = page(() => import('./pages/Features'), 'Features');
-const Spend = page(() => import('./pages/Spend'), 'Spend');
-const PlanLimits = page(() => import('./pages/PlanLimits'), 'PlanLimits');
-const Credits = page(() => import('./pages/Credits'), 'Credits');
-const Notifications = page(() => import('./pages/Notifications'), 'Notifications');
+const Activity = page(() => import('./pages/Activity'), 'Activity');
+
+/**
+ * Pages that are now a part of another one. A bookmark or an old link still
+ * opens the right thing. "Usage per person" is gone: everyone's own page
+ * shows it, under "Usage".
+ */
+const MOVED: Record<string, string> = {
+  'hrList': '/users',
+  'limits': '/users',
+  'subscriptions': '/users?tab=plans',
+  'sign-ins': '/users?tab=signins',
+  'support': '/messages',
+  'feedback': '/messages?tab=feedback',
+  'hiring-needs': '/messages?tab=needs',
+  'plan-limits': '/plans?tab=limits',
+  'features': '/plans?tab=features',
+  'referrals': '/credits?tab=invites',
+  'payments': '/money',
+  'spend': '/money?tab=costs',
+  'nylas': '/activity?tab=mailboxes',
+};
 
 /** Old links (/hr/<id>) still open the person's page. */
 function OldUserLink() {
@@ -44,29 +58,23 @@ export default function App() {
         {/* Protected routes */}
         <Route path="/" element={<Protected><Shell /></Protected>}>
           <Route index element={<Dashboard />} />
-          <Route path="users" element={<Users />} />
+          <Route path="users" element={<People />} />
           <Route path="users/:id" element={<UserDetail />} />
-          <Route path="sign-ins" element={<SignIns />} />
+          <Route path="messages" element={<Messages />} />
+          <Route path="notifications" element={<Notifications />} />
           <Route path="plans" element={<Plans />} />
-          <Route path="subscriptions" element={<Subscriptions />} />
-          <Route path="payments" element={<PaymentsPage />} />
+          <Route path="credits" element={<Credits />} />
+          <Route path="money" element={<Money />} />
           <Route path="agent" element={<Agent />} />
           <Route path="agent/:id" element={<AgentJob />} />
-          <Route path="activity" element={<ActivityLogs />} />
-          <Route path="nylas" element={<NylasMonitor />} />
-          <Route path="limits" element={<LimitsPage />} />
-          <Route path="features" element={<Features />} />
-          <Route path="spend" element={<Spend />} />
-          <Route path="plan-limits" element={<PlanLimits />} />
-          <Route path="credits" element={<Credits />} />
-          <Route path="notifications" element={<Notifications />} />
-          <Route path="support" element={<SupportDesk />} />
-          <Route path="feedback" element={<FeedbackDesk />} />
-          <Route path="hrList" element={<Navigate to="/users" replace />} />
+          <Route path="activity" element={<Activity />} />
+          {Object.entries(MOVED).map(([from, to]) => (
+            <Route key={from} path={from} element={<Navigate to={to} replace />} />
+          ))}
           <Route path="hr/:id" element={<OldUserLink />} />
         </Route>
 
-        {/* Any other address: the dashboard (Protected sends you to sign in first if needed) */}
+        {/* Any other address: Home (Protected sends you to sign in first if needed) */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>

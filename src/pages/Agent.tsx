@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Pill, SearchInput, Section, Stat, Td, Th } from "@/components/admin/primitives";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Pill, SearchInput, Section, Stat } from "@/components/admin/primitives";
 import { adminApi } from "@/components/admin/api/adminApi";
-import { Bars, countryName, DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, PageTitle, Select, useLoad, words } from "@/components/admin/kit";
+import { Bars, countryName, DataTable, DAYS_OPTIONS, ErrorBox, fmtDay, jobStatusName, Loading, num, Toolbar, useLoad, words } from "@/components/admin/kit";
+import { Page } from "@/components/admin/page";
+import { PAGES } from "@/components/admin/pages";
+import { Choices } from "@/components/admin/strip";
 
-export const JOB_STATUSES = ["PENDING", "RUNNING", "WATCHING", "AWAITING_APPROVAL", "PAUSED", "COMPLETED", "FAILED", "CANCELLED"];
+export const JOB_STATUSES = ["RUNNING", "AWAITING_APPROVAL", "WATCHING", "PENDING", "PAUSED", "COMPLETED", "FAILED", "CANCELLED"];
 
 export function jobTone(status: string): "ok" | "warn" | "bad" | "info" | "muted" {
   if (status === "RUNNING" || status === "WATCHING") return "ok";
@@ -14,107 +17,127 @@ export function jobTone(status: string): "ok" | "warn" | "bad" | "info" | "muted
   return "muted";
 }
 
-/** The hiring agent across every account: what's running, what it sent, what it cost. */
+/** The hiring agent across every account: its jobs, what it got done, and what it cost. */
 export function Agent() {
   const [days, setDays] = useState("30");
-  const [status, setStatus] = useState("All");
+  const summary = useLoad(() => adminApi.agentSummary(Number(days)), [days]);
+  const s = summary.data;
+  const needs = (show: (x: NonNullable<typeof s>) => React.ReactNode) =>
+    summary.error ? <ErrorBox message={summary.error} onRetry={summary.reload} /> : s ? show(s) : <Loading label="Loading the agent's numbers…" />;
+
+  return (
+    <Page
+      page={PAGES.agent}
+      show={{
+        jobs: <Jobs byStatus={s?.jobsByStatus} total={s?.jobsTotal} />,
+        results: (
+          <>
+            <Choices label="Show" value={days} onChange={setDays} options={DAYS_OPTIONS} />
+            {needs((s) => (
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+                <Stat label="Running now" value={num(s.jobsLive)} sub={`${num(s.jobsTotal)} jobs in all`} />
+                <Stat label="New jobs" value={num(s.jobsCreated)} sub={`in ${s.days} days`} />
+                <Stat label="Emails sent" value={num(s.outreachSent)} />
+                <Stat label="Interviews booked" value={num(s.interviewsBooked)} />
+                <Stat label="AI cost" value={`$${(s.estimatedAiCostUsd || 0).toFixed(2)}`} sub="an estimate" />
+              </div>
+            ))}
+          </>
+        ),
+        candidates: needs((s) => (
+          <Section title={`${num(s.candidatesTotal)} candidates`} sub="How many are at each step, on every job.">
+            <div className="p-4 sm:p-5"><Bars data={s.candidatesByStage} order={Object.keys(s.candidatesByStage)} empty="No candidates yet." /></div>
+          </Section>
+        )),
+        owners: needs((s) => (
+          <Section title="Who has the most jobs">
+            <DataTable
+              rows={s.topOwners}
+              keyOf={(o) => o.userId}
+              empty="No jobs yet."
+              what="people"
+              cols={[
+                { label: "Person", lead: true, cell: (o) => <Link to={`/users/${o.userId}`} className="break-words font-semibold hover:underline">{o.email || o.userId}</Link> },
+                { label: "Jobs", right: true, cell: (o) => num(o.jobs) },
+              ]}
+            />
+          </Section>
+        )),
+      }}
+    />
+  );
+}
+
+function Jobs({ byStatus, total }: { byStatus?: Record<string, number>; total?: number }) {
+  // Home links here with ?status=FAILED.
+  const [params] = useSearchParams();
+  const asked = params.get("status");
+  const [status, setStatus] = useState(asked && JOB_STATUSES.includes(asked) ? asked : "All");
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
+  const navigate = useNavigate();
   useEffect(() => {
     const t = setTimeout(() => setTerm(q.trim()), 350);
     return () => clearTimeout(t);
   }, [q]);
-
-  const summary = useLoad(() => adminApi.agentSummary(Number(days)), [days]);
-  const jobs = useLoad(() => adminApi.agentJobs({ status, q: term }), [status, term]);
-  const s = summary.data;
+  const { data, error, loading, reload } = useLoad(() => adminApi.agentJobs({ status, q: term }), [status, term]);
+  // The counts are of every job, so they step aside while a search is on.
+  const count = (k: string) => (term || !byStatus ? undefined : byStatus[k] ?? 0);
 
   return (
-    <div className="space-y-4">
-      <PageTitle title="Hiring agent" >
-        <Select label="Period" value={days} onChange={setDays} options={DAYS_OPTIONS} />
-      </PageTitle>
-
-      {summary.error && <ErrorBox message={summary.error} onRetry={summary.reload} />}
-      {summary.loading && !s ? (
-        <Loading label="Loading the agent's numbers…" />
-      ) : s ? (
-        <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <Stat tone="brand" label="Running now" value={num(s.jobsLive)} sub={`${num(s.jobsTotal)} jobs in all`} />
-            <Stat label="New jobs" value={num(s.jobsCreated)} sub={`last ${s.days} days`} />
-            <Stat label="Emails sent" value={num(s.outreachSent)} sub={`last ${s.days} days`} />
-            <Stat label="Interviews booked" value={num(s.interviewsBooked)} sub={`last ${s.days} days`} />
-            <Stat label="AI cost (estimate)" value={`$${(s.estimatedAiCostUsd || 0).toFixed(2)}`} sub={`last ${s.days} days`} />
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Section title="Jobs by status">
-              <div className="p-4"><Bars data={s.jobsByStatus} order={JOB_STATUSES} empty="No jobs yet." /></div>
-            </Section>
-            <Section title={`Candidates by stage (${num(s.candidatesTotal)})`}>
-              <div className="max-h-80 overflow-y-auto p-4"><Bars data={s.candidatesByStage} order={Object.keys(s.candidatesByStage)} empty="No candidates yet." /></div>
-            </Section>
-            <Section title="Most jobs">
-              {s.topOwners.length === 0 ? (
-                <Empty>No jobs yet.</Empty>
-              ) : (
-                <ul className="divide-y">
-                  {s.topOwners.map((o) => (
-                    <li key={o.userId} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                      <Link to={`/users/${o.userId}`} className="min-w-0 truncate hover:underline">{o.email || o.userId}</Link>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">{num(o.jobs)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-          </div>
-        </>
+    <>
+      <Toolbar>
+        <SearchInput value={q} onChange={setQ} placeholder="Job title or owner" />
+        <Choices
+          label="Show"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: "All", label: "All jobs", n: term ? undefined : total },
+            ...JOB_STATUSES.map((v) => ({ value: v, label: jobStatusName(v), n: count(v), alert: v === "FAILED" && (count(v) ?? 0) > 0 })),
+          ]}
+        />
+      </Toolbar>
+      {error && <ErrorBox message={error} onRetry={reload} />}
+      {loading && !data ? (
+        <Loading label="Loading jobs…" />
+      ) : data ? (
+        <Section title={`${num(data.length)} ${data.length === 1 ? "job" : "jobs"}`}>
+          <DataTable
+            rows={data}
+            keyOf={(j) => j.id}
+            onOpen={(j) => navigate(`/agent/${j.id}`)}
+            empty="No job matches. Try another choice, or clear the search."
+            what="jobs"
+            cols={[
+              {
+                label: "Job",
+                lead: true,
+                cell: (j) => (
+                  <>
+                    <Link to={`/agent/${j.id}`} className="font-semibold hover:underline">{j.title || "Untitled job"}</Link>
+                    <div className="text-xs text-muted-foreground">{[countryName(j.market), words(j.decisionMode)].filter((x) => x && x !== "—").join(", ")}</div>
+                  </>
+                ),
+              },
+              { label: "Owner", cell: (j) => <Link to={`/users/${j.ownerUserId}`} className="break-words hover:underline">{j.ownerEmail || j.ownerUserId}</Link> },
+              {
+                label: "Status",
+                cell: (j) => (
+                  <>
+                    <Pill tone={jobTone(j.status)}>{jobStatusName(j.status)}</Pill>
+                    {j.pauseReason && <div className="mt-1 max-w-[14rem] text-xs text-muted-foreground">{words(j.pauseReason)}</div>}
+                  </>
+                ),
+              },
+              { label: "Candidates", right: true, cell: (j) => num(j.candidates) },
+              { label: "Emails", right: true, cell: (j) => <span className="whitespace-nowrap">{num(j.outreachSpent)} of {num(j.outreachGranted)}</span> },
+              { label: "Interviews", right: true, cell: (j) => <span className="whitespace-nowrap">{num(j.interviewsSpent)} of {num(j.interviewsGranted)}</span> },
+              { label: "Started", cell: (j) => <span className="whitespace-nowrap">{fmtDay(j.createdAt)}</span> },
+            ]}
+          />
+        </Section>
       ) : null}
-
-      <Section
-        title={jobs.data ? `Jobs (${jobs.data.length})` : "Jobs"}
-        action={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <SearchInput value={q} onChange={setQ} placeholder="Job title or owner" />
-            <Select label="Status" value={status} onChange={setStatus} options={[{ value: "All", label: "Every status" }, ...JOB_STATUSES.map((v) => ({ value: v, label: words(v) }))]} />
-          </div>
-        }
-      >
-        {jobs.error && <div className="p-4"><ErrorBox message={jobs.error} onRetry={jobs.reload} /></div>}
-        {jobs.loading && !jobs.data ? (
-          <Loading label="Loading jobs…" />
-        ) : !jobs.data || jobs.data.length === 0 ? (
-          <Empty>No job matches.</Empty>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr><Th>Job</Th><Th>Owner</Th><Th>Status</Th><Th>Candidates</Th><Th>Emails</Th><Th>Interviews</Th><Th>Started</Th></tr>
-              </thead>
-              <tbody className="divide-y">
-                {jobs.data.map((j) => (
-                  <tr key={j.id} className="hover:bg-muted/30">
-                    <Td>
-                      <Link to={`/agent/${j.id}`} className="font-medium hover:underline">{j.title || "Untitled job"}</Link>
-                      <div className="text-xs text-muted-foreground">{[countryName(j.market), words(j.decisionMode)].filter((x) => x && x !== "—").join(" · ")}</div>
-                    </Td>
-                    <Td><Link to={`/users/${j.ownerUserId}`} className="block max-w-[200px] truncate hover:underline" title={j.ownerEmail || ""}>{j.ownerEmail || j.ownerUserId}</Link></Td>
-                    <Td>
-                      <Pill tone={jobTone(j.status)}>{words(j.status)}</Pill>
-                      {j.pauseReason && <div className="mt-1 max-w-[180px] truncate text-xs text-muted-foreground" title={j.pauseReason}>{words(j.pauseReason)}</div>}
-                    </Td>
-                    <Td className="tabular-nums">{num(j.candidates)}</Td>
-                    <Td className="whitespace-nowrap tabular-nums">{num(j.outreachSpent)} / {num(j.outreachGranted)}</Td>
-                    <Td className="whitespace-nowrap tabular-nums">{num(j.interviewsSpent)} / {num(j.interviewsGranted)}</Td>
-                    <Td className="whitespace-nowrap text-muted-foreground">{fmtDay(j.createdAt)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
-    </div>
+    </>
   );
 }

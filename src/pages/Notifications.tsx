@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { Bell, Mail, Megaphone, Pencil, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Bell, Check, Mail, Pencil, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 
 import { Pill, Section } from "@/components/admin/primitives";
-import { Tabs, useTab } from "@/components/admin/guide";
 import {
   adminApi,
   type Announcement,
@@ -19,12 +18,14 @@ import {
   fmtDate,
   inputCls,
   Loading,
-  PageTitle,
   Select,
   num,
   useLoad,
   useToast,
 } from "@/components/admin/kit";
+import { Page } from "@/components/admin/page";
+import { PAGES } from "@/components/admin/pages";
+import { Choices } from "@/components/admin/strip";
 
 /**
  * ADMIN → NOTIFICATIONS.
@@ -78,8 +79,8 @@ function AudiencePills({
     onChange(next.length === audiences.length ? [] : next);
   };
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-xs text-muted-foreground">Who gets it:</span>
+    <div role="group" aria-label="Who gets it" className="flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-xs font-semibold text-muted-foreground">Who gets it</span>
       {audiences.map((a) => {
         const on = everyone || value.includes(a);
         return (
@@ -89,15 +90,16 @@ function AudiencePills({
             aria-pressed={on}
             disabled={disabled}
             onClick={() => toggle(a)}
-            className={`rounded-full border px-2.5 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-60 ${
-              on ? "border-primary/50 bg-primary/10 font-medium" : "text-muted-foreground hover:bg-muted"
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              on ? "border-primary/50 bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-muted"
             }`}
           >
+            {on && <Check className="h-3.5 w-3.5 text-primary" aria-hidden />}
             {AUDIENCE_LABEL[a] ?? a}
           </button>
         );
       })}
-      {everyone && <span className="text-xs text-muted-foreground">(everyone)</span>}
+      {everyone && <span className="text-xs text-muted-foreground">That is everyone.</span>}
     </div>
   );
 }
@@ -111,7 +113,7 @@ function Toggle({ on, onChange, label, icon }: { on: boolean; onChange: (v: bool
       role="switch"
       aria-checked={on}
       onClick={() => onChange(!on)}
-      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+      className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-[13px] font-semibold transition ${
         on ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "text-muted-foreground hover:bg-muted"
       }`}
     >
@@ -161,13 +163,13 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
   };
 
   return (
-    <div className="space-y-3 px-4 py-3" data-notification-type={row.type}>
+    <div className="space-y-4 px-4 py-4 sm:px-5" data-notification-type={row.type}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold">
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="font-semibold">
             {row.label} {s.inApp || s.email ? null : <Pill tone="warn">Off</Pill>}
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{summary(row, s, audiences)}</p>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{summary(row, s, audiences)}</p>
         </div>
         <Btn
           onClick={() => {
@@ -185,41 +187,14 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
 
       {(open || changed) && (
       <>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[13px] text-muted-foreground">
         {row.description} {num(row.sentLastWeek)} went out in the last week.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Toggle on={s.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-3.5 w-3.5" />} />
-        <Toggle on={s.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-3.5 w-3.5" />} />
+        <Toggle on={s.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-4 w-4" aria-hidden />} />
+        <Toggle on={s.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-4 w-4" aria-hidden />} />
 
-        {row.scheduled ? (
-          <>
-            <Select
-              label="How often"
-              value={s.frequency ?? "DAILY"}
-              onChange={(v) => set({ frequency: v as NotificationSetting["frequency"] })}
-              options={[
-                { value: "DAILY", label: "Every day" },
-                { value: "WEEKLY", label: "Once a week" },
-              ]}
-            />
-            {s.frequency === "WEEKLY" && (
-              <Select
-                label="Day"
-                value={String(s.weekday)}
-                onChange={(v) => set({ weekday: Number(v) })}
-                options={WEEKDAYS.map((d, i) => ({ value: String(i + 1), label: d }))}
-              />
-            )}
-            <Select
-              label="Hour"
-              value={String(s.hour)}
-              onChange={(v) => set({ hour: Number(v) })}
-              options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `at ${hourLabel(h)}` }))}
-            />
-            <span className="text-xs text-muted-foreground">their local time</span>
-          </>
-        ) : (
+        {!row.scheduled && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             At most once every
             <input
@@ -236,11 +211,43 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
         )}
       </div>
 
+      {row.scheduled && (
+        <div className="space-y-3">
+          <Choices
+            label="How often"
+            value={s.frequency ?? "DAILY"}
+            onChange={(v) => set({ frequency: v as NotificationSetting["frequency"] })}
+            options={[
+              { value: "DAILY", label: "Every day" },
+              { value: "WEEKLY", label: "Once a week" },
+            ]}
+          />
+          {s.frequency === "WEEKLY" && (
+            <Choices
+              label="On"
+              value={String(s.weekday)}
+              onChange={(v) => set({ weekday: Number(v) })}
+              options={WEEKDAYS.map((d, i) => ({ value: String(i + 1), label: d }))}
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span className="font-semibold">At</span>
+            <Select
+              label="Hour"
+              value={String(s.hour)}
+              onChange={(v) => set({ hour: Number(v) })}
+              options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourLabel(h) }))}
+            />
+            in each person's own time
+          </div>
+        </div>
+      )}
+
       <AudiencePills audiences={audiences} value={s.audience} onChange={(audience) => set({ audience })} />
 
       {row.wordingEditable && (
         <div className="grid gap-2 sm:grid-cols-2">
-          <label className="block text-xs text-muted-foreground">
+          <label className="block text-[13px] font-medium text-foreground/85">
             Title (empty for ours)
             <input
               value={s.title ?? ""}
@@ -250,7 +257,7 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
               placeholder="Our own title"
             />
           </label>
-          <label className="block text-xs text-muted-foreground">
+          <label className="block text-[13px] font-medium text-foreground/85">
             Text (empty for ours)
             <textarea
               value={s.body ?? ""}
@@ -264,7 +271,7 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
         </div>
       )}
 
-      {error && <p className="text-xs text-red-600 dark:text-red-300">{error}</p>}
+      {error && <p className="text-[13px] text-red-700 dark:text-red-300">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Btn tone="primary" onClick={save} busy={busy} disabled={!changed}>
           Save
@@ -276,7 +283,7 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
         )}
         {row.custom && (
           <Btn onClick={reset} disabled={busy}>
-            <RotateCcw className="h-3.5 w-3.5" /> Default
+            <RotateCcw className="h-4 w-4" aria-hidden /> Back to the default
           </Btn>
         )}
         {row.setting.updatedBy && (
@@ -386,7 +393,7 @@ function Editor({
   return (
     <Dialog title={start ? "Change the notification" : "New notification"} onClose={busy ? () => {} : onClose} wide>
       <div className="space-y-3">
-        <label className="block text-xs text-muted-foreground">
+        <label className="block text-[13px] font-medium text-foreground/85">
           Title
           <input
             value={d.title}
@@ -397,7 +404,7 @@ function Editor({
             autoFocus
           />
         </label>
-        <label className="block text-xs text-muted-foreground">
+        <label className="block text-[13px] font-medium text-foreground/85">
           Text
           <textarea
             value={d.body ?? ""}
@@ -407,10 +414,10 @@ function Editor({
             className={`${inputCls} mt-1 resize-y`}
             placeholder="What changed, and what they can do with it."
           />
-          <span className="mt-0.5 block text-right">{(d.body ?? "").length} / {MAX_BODY}</span>
+          <span className="mt-1 block text-right text-xs font-normal text-muted-foreground">{(d.body ?? "").length} / {MAX_BODY}</span>
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-xs text-muted-foreground">
+          <label className="block text-[13px] font-medium text-foreground/85">
             Opens (a page in the app, optional)
             <input
               value={d.link ?? ""}
@@ -419,7 +426,7 @@ function Editor({
               placeholder="/plans"
             />
           </label>
-          <label className="block text-xs text-muted-foreground">
+          <label className="block text-[13px] font-medium text-foreground/85">
             Email button (optional)
             <input
               value={d.action ?? ""}
@@ -432,7 +439,7 @@ function Editor({
         </div>
 
         {sent ? (
-          <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+          <p className="px-tile px-4 py-3 text-[13px] text-muted-foreground">
             Already sent to {audienceText(d.audience).toLowerCase()} ({d.inApp ? "bell" : ""}
             {d.inApp && d.email ? " and " : ""}
             {d.email ? "email" : ""}). New words show in every bell; emails already sent stay as they were.
@@ -440,8 +447,8 @@ function Editor({
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Toggle on={d.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-3.5 w-3.5" />} />
-              <Toggle on={d.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-3.5 w-3.5" />} />
+              <Toggle on={d.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-4 w-4" aria-hidden />} />
+              <Toggle on={d.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-4 w-4" aria-hidden />} />
             </div>
             <AudiencePills audiences={audiences} value={d.audience} onChange={(audience) => set({ audience })} />
             <p className="text-xs text-muted-foreground">
@@ -470,6 +477,7 @@ function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast
   const [sending, setSending] = useState<Announcement | null>(null);
   const [deleting, setDeleting] = useState<Announcement | null>(null);
   const [reach, setReach] = useState<number | null>(null);
+  const [show, setShow] = useState("all");
 
   // While one is sending, look again every few seconds.
   const anySending = (data ?? []).some((a) => a.status === "SENDING");
@@ -486,68 +494,75 @@ function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast
     adminApi.announcementRecipients(sending.audience).then((r) => setReach(r.people)).catch(() => setReach(null));
   }, [sending]);
 
+  const all = data ?? [];
+  const isDraft = (a: Announcement) => a.status === "DRAFT";
+  const shown = all.filter((a) => show === "all" || isDraft(a) === (show === "draft"));
+
   return (
-    <Section
-      title="Your notifications"
-      action={
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <Choices
+          label="Show"
+          value={show}
+          onChange={setShow}
+          options={[
+            { value: "all", label: "All", n: data ? all.length : undefined },
+            { value: "sent", label: "Sent", n: data ? all.filter((a) => !isDraft(a)).length : undefined },
+            { value: "draft", label: "Drafts", n: data ? all.filter(isDraft).length : undefined },
+          ]}
+        />
         <Btn tone="primary" onClick={() => setEditing("new")}>
-          <Plus className="h-3.5 w-3.5" /> New
+          <Plus className="h-4 w-4" aria-hidden /> Write a notification
         </Btn>
-      }
-    >
-      {loading && !data ? (
-        <Loading />
-      ) : error ? (
-        <div className="p-4">
-          <ErrorBox message={error} onRetry={reload} />
-        </div>
-      ) : !data || data.length === 0 ? (
-        <div className="p-4">
+      </div>
+
+      {error && <ErrorBox message={error} onRetry={reload} />}
+      {!data ? (
+        loading && <Loading />
+      ) : shown.length === 0 ? (
+        <div className="px-card">
           <Empty>
-            Nothing written yet. Write one for everyone or for the plans you pick, in the app's bell, by email, or both.
+            {all.length === 0
+              ? "Nothing written yet. Write one for everyone or for the plans you pick, in the app's bell, by email, or both."
+              : show === "draft" ? "No drafts." : "Nothing sent yet."}
           </Empty>
         </div>
       ) : (
-        <ul className="divide-y">
-          {data.map((a) => (
-            <li key={a.id} className="space-y-2 px-4 py-4" data-announcement={a.id}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
-                    <Megaphone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span className="break-words">{a.title}</span>
-                    <Pill tone={STATUS_PILL[a.status].tone}>{STATUS_PILL[a.status].label}</Pill>
-                  </p>
-                  {a.body && <p className="mt-1 whitespace-pre-line break-words text-xs text-muted-foreground">{a.body}</p>}
+        <ul className="grid gap-4">
+          {shown.map((a) => (
+            <li key={a.id} className="px-card space-y-3 p-4 sm:p-5" data-announcement={a.id}>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="min-w-0 break-words text-base font-semibold">{a.title}</h2>
+                  <Pill tone={STATUS_PILL[a.status].tone}>{STATUS_PILL[a.status].label}</Pill>
                 </div>
+                {a.body && <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-relaxed">{a.body}</p>}
               </div>
-              <p className="text-xs text-muted-foreground">
-                {audienceText(a.audience)} · {a.inApp && a.email ? "bell and email" : a.inApp ? "bell" : "email"}
-                {a.link ? ` · opens ${a.link}` : ""}
+              <p className="text-[13px] text-muted-foreground">
+                {audienceText(a.audience)}, {a.inApp && a.email ? "bell and email" : a.inApp ? "bell" : "email"}
+                {a.link ? `, opens ${a.link}` : ""}.{" "}
                 {a.status === "SENT" || a.status === "FAILED"
-                  ? ` · ${num(a.inAppCount)} in the bell, ${num(a.emailCount)} emails${a.sentAt ? `, ${fmtDate(a.sentAt)}` : ""}`
+                  ? `${num(a.inAppCount)} in the bell and ${num(a.emailCount)} emails${a.sentAt ? `, ${fmtDate(a.sentAt)}` : ""}.`
                   : a.status === "SENDING"
-                    ? ` · sending, ${num(a.inAppCount)} so far`
-                    : ` · written ${fmtDate(a.createdAt)}${a.createdBy ? ` by ${a.createdBy}` : ""}`}
+                    ? `Sending, ${num(a.inAppCount)} so far.`
+                    : `Written ${fmtDate(a.createdAt)}${a.createdBy ? ` by ${a.createdBy}` : ""}.`}
               </p>
-              {a.error && <p className="text-xs text-red-600 dark:text-red-300">{a.error}</p>}
-              <div className="flex flex-wrap gap-2">
-                {a.status === "DRAFT" && (
-                  <Btn tone="primary" onClick={() => setSending(a)}>
-                    <Send className="h-3.5 w-3.5" /> Send
-                  </Btn>
-                )}
-                {a.status !== "SENDING" && (
+              {a.error && <p className="text-[13px] text-red-700 dark:text-red-300">{a.error}</p>}
+              {a.status !== "SENDING" && (
+                <div className="flex flex-wrap gap-2">
+                  {a.status === "DRAFT" && (
+                    <Btn tone="primary" onClick={() => setSending(a)}>
+                      <Send className="h-4 w-4" aria-hidden /> Send
+                    </Btn>
+                  )}
                   <Btn onClick={() => setEditing(a)}>
-                    <Pencil className="h-3.5 w-3.5" /> {a.status === "DRAFT" ? "Edit" : "Change words"}
+                    <Pencil className="h-4 w-4" aria-hidden /> {a.status === "DRAFT" ? "Edit" : "Change words"}
                   </Btn>
-                )}
-                {a.status !== "SENDING" && (
                   <Btn tone="danger" onClick={() => setDeleting(a)}>
-                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                    <Trash2 className="h-4 w-4" aria-hidden /> Delete
                   </Btn>
-                )}
-              </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -603,57 +618,55 @@ function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast
           onClose={() => setDeleting(null)}
         />
       )}
-    </Section>
+    </>
+  );
+}
+
+/** The ones that go out by themselves, one kind at a time. */
+function Automatic({ types, audiences, onToast }: { types: NotificationRow[]; audiences: string[]; onToast: (m: string) => void }) {
+  const groups = GROUPS.filter((g) => types.some((t) => t.group === g.key));
+  const [group, setGroup] = useState<string>(groups[0]?.key ?? "");
+  const rows = types.filter((t) => t.group === group);
+  if (groups.length === 0) return <div className="px-card"><Empty>No automatic notifications.</Empty></div>;
+  return (
+    <>
+      <Choices
+        label="About"
+        value={group}
+        onChange={setGroup}
+        options={groups.map((g) => ({ value: g.key, label: g.title, n: types.filter((t) => t.group === g.key).length }))}
+      />
+      <Section title={groups.find((g) => g.key === group)?.title} sub="Press Change on one to choose how it goes out and who gets it.">
+        <div className="divide-y">
+          {rows.map((r) => (
+            <Row key={r.type} row={r} audiences={audiences} onSaved={onToast} />
+          ))}
+        </div>
+      </Section>
+    </>
   );
 }
 
 export function Notifications() {
   const { data, error, loading, reload } = useLoad(() => adminApi.notifications(), []);
   const toast = useToast();
-  const [tab, setTab] = useTab(["own", "auto"]);
 
   return (
-    <div className="space-y-5">
-      <PageTitle title="Notifications" />
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "own", label: "Send your own" },
-          { id: "auto", label: "Automatic ones", badge: data ? data.types.length : undefined },
-        ]}
+    <>
+      <Page
+        page={PAGES.notifications}
+        show={{
+          own: <OwnNotifications audiences={data?.audiences ?? ["FREE", "STARTER", "GROWTH", "AGENCY", "TESTERS"]} onToast={toast.show} />,
+          auto: error ? (
+            <ErrorBox message={error} onRetry={reload} />
+          ) : data ? (
+            <Automatic types={data.types} audiences={data.audiences} onToast={toast.show} />
+          ) : (
+            loading && <Loading />
+          ),
+        }}
       />
-      {tab === "own" && (
-        <OwnNotifications audiences={data?.audiences ?? ["FREE", "STARTER", "GROWTH", "AGENCY", "TESTERS"]} onToast={toast.show} />
-      )}
-      {tab === "auto" &&
-        (loading && !data ? (
-          <Loading />
-        ) : error ? (
-          <ErrorBox message={error} onRetry={reload} />
-        ) : data ? (
-          <>
-            <p className="text-sm text-muted-foreground">
-              These go out by themselves, like when credits run low. Press Change on one to choose how it goes out and who gets it.
-            </p>
-            {GROUPS.map((g) => {
-              const rows = data.types.filter((t) => t.group === g.key);
-              if (rows.length === 0) return null;
-              return (
-                <Section key={g.key} title={g.title}>
-                  <div className="divide-y">
-                    {rows.map((r) => (
-                      <Row key={r.type} row={r} audiences={data.audiences} onSaved={toast.show} />
-                    ))}
-                  </div>
-                </Section>
-              );
-            })}
-          </>
-        ) : null)}
       {toast.node}
-    </div>
+    </>
   );
 }
-
-export default Notifications;

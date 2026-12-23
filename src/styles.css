@@ -5,27 +5,29 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design system definition.
+ * THE ADMIN'S LOOK: the platform's signed-in look (application-wise/src/
+ * premium.css), in the admin's own colour names.
  *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
+ *   1. The @theme block turns the colour names below into Tailwind classes
+ *      (--color-primary -> bg-primary, text-primary).
+ *   2. :root is the light look, .dark the dark one. The plain names
+ *      (--card, --border...) are what most of the pages use; the --px-* names
+ *      are the platform's, for the pieces under 3. Change a colour here and
+ *      every page follows.
+ *   3. The pieces: backdrop, menu, banner, card, strip (the row of choices),
+ *      buttons, bars. They sit in the "components" layer, so a Tailwind class
+ *      on the same element still wins.
  */
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius-sm: calc(var(--radius) - 5px);
+  --radius-md: calc(var(--radius) - 3px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-2xl: calc(var(--radius) + 9px);
+  --radius-3xl: calc(var(--radius) + 14px);
+  --radius-4xl: calc(var(--radius) + 18px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -46,106 +48,165 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
+  /* Names the ready-made pieces in components/ui ask for (sidebar, chart). */
+  --color-chart-1: var(--px-bar);
+  --color-chart-2: var(--spend-ai);
+  --color-chart-3: var(--spend-voice);
+  --color-chart-4: var(--spend-search);
+  --color-chart-5: var(--destructive);
+  --color-sidebar: var(--card);
+  --color-sidebar-foreground: var(--foreground);
+  --color-sidebar-primary: var(--primary);
+  --color-sidebar-primary-foreground: var(--primary-foreground);
+  --color-sidebar-accent: var(--accent);
+  --color-sidebar-accent-foreground: var(--accent-foreground);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-ring: var(--ring);
 }
 
 :root {
-  --radius: 0.75rem;
-  --background: oklch(0.99 0.004 250);
-  --foreground: oklch(0.18 0.03 265);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.03 265);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.03 265);
-  --primary: oklch(0.52 0.21 277);
-  --primary-foreground: oklch(0.99 0.003 250);
-  --secondary: oklch(0.965 0.01 265);
-  --secondary-foreground: oklch(0.22 0.04 265);
-  --muted: oklch(0.965 0.01 265);
-  --muted-foreground: oklch(0.52 0.03 260);
-  --accent: oklch(0.955 0.02 280);
-  --accent-foreground: oklch(0.28 0.08 277);
-  --destructive: oklch(0.58 0.23 27);
-  --destructive-foreground: oklch(0.99 0.003 250);
-  --border: oklch(0.92 0.012 260);
-  --input: oklch(0.92 0.012 260);
-  --ring: oklch(0.52 0.21 277);
-  --chart-1: oklch(0.55 0.22 277);
-  --chart-2: oklch(0.62 0.18 200);
-  --chart-3: oklch(0.7 0.18 150);
-  --chart-4: oklch(0.78 0.17 75);
-  --chart-5: oklch(0.65 0.22 20);
-  --sidebar: oklch(0.985 0.005 260);
-  --sidebar-foreground: oklch(0.2 0.03 265);
-  --sidebar-primary: oklch(0.52 0.21 277);
-  --sidebar-primary-foreground: oklch(0.99 0.003 250);
-  --sidebar-accent: oklch(0.95 0.02 280);
-  --sidebar-accent-foreground: oklch(0.28 0.08 277);
-  --sidebar-border: oklch(0.92 0.012 260);
-  --sidebar-ring: oklch(0.52 0.21 277);
+  color-scheme: light;
+  --radius: 0.8rem;
+  --background: #f4f1fd;
+  --foreground: #1b1230;
+  --card: #ffffff;
+  --card-foreground: #1b1230;
+  --popover: #ffffff;
+  --popover-foreground: #1b1230;
+  --primary: #6d28d9;
+  --primary-foreground: #ffffff;
+  --secondary: #f4effe;
+  --secondary-foreground: #2a1a4d;
+  --muted: #f4effe;
+  --muted-foreground: #5d5872;
+  --accent: #e7dcff;
+  --accent-foreground: #3f1187;
+  --destructive: #c81e3a;
+  --destructive-foreground: #ffffff;
+  --border: rgba(91, 33, 182, 0.15);
+  --input: #cfc3ea;
+  --ring: rgba(124, 58, 237, 0.55);
 
-  --gradient-brand: linear-gradient(135deg, oklch(0.55 0.22 277), oklch(0.62 0.2 320));
-  --gradient-surface: linear-gradient(180deg, oklch(0.99 0.006 260), oklch(0.97 0.012 270));
-  --shadow-card: 0 1px 2px oklch(0.2 0.04 265 / 0.04), 0 8px 24px -12px oklch(0.2 0.04 265 / 0.08);
-  --shadow-glow: 0 10px 40px -10px oklch(0.55 0.22 277 / 0.35);
+  --px-card-line: rgba(91, 33, 182, 0.16);
+  --px-warn: #fff6df;
+  --px-warn-line: rgba(217, 119, 6, 0.32);
+  --px-warn-ink: #7a3b06;
+  --px-bad: #ffeef1;
+  --px-bad-line: rgba(225, 29, 72, 0.28);
+  --px-bad-ink: #9f1239;
+  --px-card-shadow: 0 1px 2px rgba(59, 20, 129, 0.07), 0 22px 44px -32px rgba(76, 29, 149, 0.5);
+  --px-tile: #f4effe;
+  --px-tile-line: rgba(91, 33, 182, 0.13);
+  --px-btn: linear-gradient(180deg, #7a42f0, #5b1fd0);
+  --px-btn-hover: linear-gradient(180deg, #6b32e4, #4c1aa8);
+  --px-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 12px 24px -13px rgba(91, 33, 182, 0.9);
+  --px-on: #d8c8ff;
+  --px-on-ink: #3f1187;
+  --px-on-line: rgba(109, 40, 217, 0.4);
+  --px-hover: rgba(139, 92, 246, 0.09);
+  --px-dock: rgba(255, 255, 255, 0.86);
+  --px-bar: #7c3aed;
 
-  /* Spend chart series (AI, search, voice): checked for colour blindness and contrast. */
+  --px-hero-bg: linear-gradient(118deg, #e5d9ff 0%, #d4c2ff 52%, #c9beff 100%);
+  --px-hero-ink: #190f2e;
+  --px-hero-soft: #3f3459;
+  --px-hero-glass: rgba(255, 255, 255, 0.66);
+  --px-hero-glass-line: rgba(109, 40, 217, 0.2);
+  --px-hero-glow: rgba(139, 92, 246, 0.34);
+  --px-hero-mint: rgba(94, 234, 212, 0.42);
+  --px-hero-ring: rgba(91, 33, 182, 0.08);
+  --px-hero-edge: inset 0 0 0 1px rgba(109, 40, 217, 0.16), 0 26px 50px -36px rgba(76, 29, 149, 0.6);
+
+  --px-side: radial-gradient(120% 32% at 0% 0%, rgba(167, 139, 250, 0.5), transparent 70%),
+    radial-gradient(120% 28% at 100% 100%, rgba(196, 181, 253, 0.62), transparent 72%),
+    linear-gradient(180deg, #f2ecff, #f8f5ff 46%, #efe8ff);
+  --px-side-line: rgba(109, 40, 217, 0.18);
+  --px-side-ink: #463d5e;
+  --px-side-tile: #ffffff;
+  --px-side-tile-line: rgba(124, 58, 237, 0.13);
+  --px-side-box: rgba(255, 255, 255, 0.72);
+
+  --px-back: radial-gradient(56% 48% at 12% -8%, rgba(139, 92, 246, 0.3), transparent 72%),
+    radial-gradient(34% 34% at 98% 2%, rgba(94, 234, 212, 0.24), transparent 72%),
+    radial-gradient(50% 52% at 100% 106%, rgba(139, 92, 246, 0.27), transparent 72%);
+  --px-back-dot: rgba(91, 33, 182, 0.13);
+
+  /* Spend chart series (AI, search, voice): checked for colour blindness and contrast on --card. */
   --spend-ai: #257de0;
   --spend-search: #f47230;
   --spend-voice: #00b894;
 }
 
 .dark {
-  --background: oklch(0.14 0.025 265);
-  --foreground: oklch(0.96 0.005 250);
-  --card: oklch(0.19 0.03 265);
-  --card-foreground: oklch(0.96 0.005 250);
-  --popover: oklch(0.19 0.03 265);
-  --popover-foreground: oklch(0.96 0.005 250);
-  --primary: oklch(0.72 0.18 280);
-  --primary-foreground: oklch(0.16 0.03 265);
-  --secondary: oklch(0.24 0.03 265);
-  --secondary-foreground: oklch(0.96 0.005 250);
-  --muted: oklch(0.23 0.03 265);
-  --muted-foreground: oklch(0.68 0.02 260);
-  --accent: oklch(0.28 0.06 280);
-  --accent-foreground: oklch(0.92 0.04 280);
-  --destructive: oklch(0.65 0.2 22);
-  --destructive-foreground: oklch(0.98 0.003 250);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.72 0.18 280);
-  --sidebar: oklch(0.17 0.028 265);
-  --sidebar-foreground: oklch(0.96 0.005 250);
-  --sidebar-primary: oklch(0.72 0.18 280);
-  --sidebar-primary-foreground: oklch(0.16 0.03 265);
-  --sidebar-accent: oklch(0.26 0.05 280);
-  --sidebar-accent-foreground: oklch(0.92 0.04 280);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.72 0.18 280);
+  color-scheme: dark;
+  --background: #0b0818;
+  --foreground: #f2eefc;
+  --card: #141024;
+  --card-foreground: #f2eefc;
+  --popover: #1a1430;
+  --popover-foreground: #f2eefc;
+  --primary: #a78bfa;
+  --primary-foreground: #160c2b;
+  --secondary: #1e1835;
+  --secondary-foreground: #f2eefc;
+  --muted: #1e1835;
+  --muted-foreground: #aba4c2;
+  --accent: #2c2249;
+  --accent-foreground: #ede9fe;
+  --destructive: #fb7185;
+  --destructive-foreground: #1a0a10;
+  --border: rgba(196, 181, 253, 0.14);
+  --input: #40355f;
+  --ring: rgba(167, 139, 250, 0.6);
 
-  --gradient-brand: linear-gradient(135deg, oklch(0.65 0.22 280), oklch(0.6 0.22 320));
-  --gradient-surface: linear-gradient(180deg, oklch(0.17 0.03 265), oklch(0.15 0.025 265));
-  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px -12px oklch(0 0 0 / 0.5);
-  --shadow-glow: 0 10px 40px -10px oklch(0.65 0.22 280 / 0.45);
+  --px-card-line: rgba(196, 181, 253, 0.13);
+  --px-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 24px 48px -36px rgba(0, 0, 0, 0.95);
+  --px-tile: rgba(255, 255, 255, 0.035);
+  --px-tile-line: rgba(196, 181, 253, 0.11);
+  --px-btn: linear-gradient(180deg, #8b5cf6, #6d28d9);
+  --px-btn-hover: linear-gradient(180deg, #9d75f8, #7c3aed);
+  --px-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 24px -14px rgba(124, 58, 237, 0.75);
+  --px-on: rgba(167, 139, 250, 0.24);
+  --px-on-ink: #f1edff;
+  --px-on-line: rgba(196, 181, 253, 0.28);
+  --px-hover: rgba(167, 139, 250, 0.09);
+  --px-dock: rgba(24, 18, 44, 0.86);
+  --px-bar: #9d75f8;
+
+  --px-hero-bg: linear-gradient(118deg, #1b1335 0%, #150e29 48%, #110c20 100%);
+  --px-hero-ink: #ffffff;
+  --px-hero-soft: rgba(237, 233, 254, 0.76);
+  --px-hero-glass: rgba(196, 181, 253, 0.085);
+  --px-hero-glass-line: rgba(196, 181, 253, 0.17);
+  --px-warn: #2b1f12;
+  --px-warn-line: rgba(251, 191, 36, 0.3);
+  --px-warn-ink: #fde3a7;
+  --px-bad: #2f1220;
+  --px-bad-line: rgba(251, 113, 133, 0.34);
+  --px-bad-ink: #fecdd6;
+  --px-hero-glow: rgba(139, 92, 246, 0.42);
+  --px-hero-mint: rgba(45, 212, 191, 0.12);
+  --px-hero-ring: rgba(196, 181, 253, 0.05);
+  --px-hero-edge: inset 0 0 0 1px rgba(196, 181, 253, 0.13), 0 30px 60px -40px rgba(0, 0, 0, 0.9);
+
+  --px-side: radial-gradient(120% 30% at 0% 0%, rgba(139, 92, 246, 0.2), transparent 70%),
+    radial-gradient(110% 26% at 100% 100%, rgba(109, 40, 217, 0.16), transparent 72%),
+    linear-gradient(180deg, #120d22, #0c0917 46%, #0b0815);
+  --px-side-line: rgba(196, 181, 253, 0.09);
+  --px-side-ink: rgba(237, 233, 254, 0.7);
+  --px-side-tile: rgba(196, 181, 253, 0.075);
+  --px-side-tile-line: rgba(196, 181, 253, 0.1);
+  --px-side-box: rgba(196, 181, 253, 0.055);
+
+  --px-back: radial-gradient(58% 48% at 14% -6%, rgba(124, 58, 237, 0.24), transparent 72%),
+    radial-gradient(34% 34% at 96% 4%, rgba(45, 212, 191, 0.09), transparent 70%),
+    radial-gradient(56% 52% at 100% 104%, rgba(124, 58, 237, 0.18), transparent 72%);
+  --px-back-dot: rgba(196, 181, 253, 0.16);
 
   --spend-ai: #338ced;
   --spend-search: #e76624;
   --spend-voice: #00a888;
 }
-
 
 @layer base {
   * {
@@ -155,11 +216,548 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+
+  ::selection {
+    background: rgba(139, 92, 246, 0.28);
+  }
+
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* Tick boxes and radio buttons in the admin's violet, a size you can hit. */
+  input:where([type="checkbox"], [type="radio"]) {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex-shrink: 0;
+    accent-color: var(--primary);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(139, 92, 246, 0.35) transparent;
+  }
+}
+
+@layer components {
+  /* ── Behind every page: soft light and fine dots, drawn once ─────────── */
+  .px-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: var(--background);
+    background-image: var(--px-back);
+  }
+  .px-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(var(--px-back-dot) 1px, transparent 1.2px);
+    background-size: 26px 26px;
+    -webkit-mask-image: linear-gradient(180deg, #000, transparent 46%);
+    mask-image: linear-gradient(180deg, #000, transparent 46%);
+  }
+
+  /* ── The menu ────────────────────────────────────────────────────────── */
+  .px-side {
+    border-right: 1px solid var(--px-side-line);
+    background-color: var(--background);
+    background-image: var(--px-side);
+  }
+  .px-side__mark {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.12), 0 8px 18px -10px rgba(76, 29, 149, 0.6);
+  }
+  .px-side__box {
+    border-radius: 1.15rem;
+    background: var(--px-side-box);
+    box-shadow: inset 0 0 0 1px var(--px-side-tile-line);
+  }
+  .px-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    border-radius: 0.95rem;
+    padding: 0.35rem 0.75rem 0.35rem 0.4rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--px-side-ink);
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+  .px-nav:hover {
+    background: var(--px-hover);
+    color: var(--foreground);
+  }
+  .px-nav__icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.125rem;
+    height: 2.125rem;
+    border-radius: 0.72rem;
+    background: var(--px-side-tile);
+    box-shadow: inset 0 0 0 1px var(--px-side-tile-line);
+    transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.4), background-color 0.16s ease;
+  }
+  .px-nav[data-on] {
+    font-weight: 600;
+    color: #fff;
+    background: transparent;
+  }
+  .px-nav[data-on] .px-nav__icon {
+    background: rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+  .px-nav-group .px-glide {
+    background: var(--px-btn);
+    box-shadow: var(--px-btn-shadow);
+  }
+
+  /* ── The banner on top of every page ─────────────────────────────────── */
+  .px-hero {
+    position: relative;
+    isolation: isolate;
+    border-radius: 1.5rem;
+    padding: 1.1rem 1.15rem;
+    color: var(--px-hero-ink);
+    background-image: var(--px-hero-bg);
+    box-shadow: var(--px-hero-edge);
+  }
+  .px-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: radial-gradient(46% 130% at 90% -24%, var(--px-hero-glow), transparent 74%),
+      radial-gradient(34% 100% at 62% 130%, var(--px-hero-mint), transparent 74%);
+  }
+  .px-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: repeating-radial-gradient(circle at 100% 0, transparent 0 33px, var(--px-hero-ring) 33px 34px);
+    -webkit-mask-image: radial-gradient(60% 130% at 100% 0, #000, transparent 78%);
+    mask-image: radial-gradient(60% 130% at 100% 0, #000, transparent 78%);
+  }
+  .px-hero__soft {
+    color: var(--px-hero-soft);
+  }
+  .px-hero__glass {
+    background: var(--px-hero-glass);
+    box-shadow: inset 0 0 0 1px var(--px-hero-glass-line);
+  }
+  .px-hero__icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    flex-shrink: 0;
+    border-radius: 1.05rem;
+    color: #fff;
+    background: var(--px-btn);
+    box-shadow: var(--px-btn-shadow);
+  }
+  .px-stat {
+    min-width: 0;
+    border-radius: 1.1rem;
+    padding: 0.75rem 0.95rem;
+    background: var(--px-hero-glass);
+    box-shadow: inset 0 0 0 1px var(--px-hero-glass-line);
+  }
+  @media (min-width: 640px) {
+    .px-hero {
+      border-radius: 1.9rem;
+      padding: 1.5rem 1.75rem;
+    }
+    .px-hero__icon {
+      width: 3.5rem;
+      height: 3.5rem;
+      border-radius: 1.2rem;
+    }
+  }
+
+  /* ── Cards and tiles ─────────────────────────────────────────────────── */
+  .px-card {
+    border: 1px solid var(--px-card-line);
+    border-radius: 1.35rem;
+    background-color: var(--card);
+    box-shadow: var(--px-card-shadow);
+  }
+  .px-tile {
+    min-width: 0;
+    border-radius: 1rem;
+    background: var(--px-tile);
+    box-shadow: inset 0 0 0 1px var(--px-tile-line);
+  }
+  .px-row {
+    transition: background-color 0.16s ease;
+  }
+  @media (hover: hover) {
+    .px-row:hover {
+      background-color: var(--px-hover);
+    }
+  }
+  .px-avatar {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border-radius: 999px;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(140deg, #a78bfa, #6d28d9);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  /* ── Tables (kit.tsx, DataTable) ─────────────────────────────────────────
+     Side by side when the list has the room, one card per row when it hasn't:
+     on a phone, and on a small laptop with the menu open. */
+  .px-tablebox {
+    container: list / inline-size;
+    position: relative; /* hidden labels inside stay inside, or the page gets wider */
+  }
+  .px-table {
+    width: 100%;
+    font-size: 0.875rem;
+  }
+  .px-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  @container list (min-width: 56rem) {
+    .px-table th {
+      padding: 0.7rem 1.25rem;
+      text-align: left;
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
+      color: var(--muted-foreground);
+      border-bottom: 1px solid var(--border);
+    }
+    .px-table td {
+      padding: 0.8rem 1.25rem;
+      vertical-align: middle;
+      border-bottom: 1px solid var(--border);
+    }
+    .px-table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .px-table [data-right] {
+      text-align: right;
+    }
+  }
+  @container list (max-width: 55.999rem) {
+    .px-table,
+    .px-table tbody {
+      display: block;
+    }
+    .px-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .px-table tr {
+      display: block;
+      padding: 0.85rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .px-table tbody tr:last-child {
+      border-bottom: 0;
+    }
+    .px-table td {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.2rem 0;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+    .px-table td::before {
+      content: attr(data-label);
+      flex-shrink: 0;
+      text-align: left;
+      font-size: 0.75rem;
+      color: var(--muted-foreground);
+    }
+    .px-table td[data-lead] {
+      display: block;
+      padding-bottom: 0.4rem;
+      text-align: left;
+    }
+    .px-table td[data-lead]::before {
+      content: none;
+    }
+    .px-table .px-pills {
+      justify-content: flex-end;
+    }
+  }
+  /* Between the two: the card's lines in two columns. */
+  @container list (min-width: 34rem) and (max-width: 55.999rem) {
+    .px-table tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 2.5rem;
+      padding-inline: 1.25rem;
+    }
+    .px-table td[data-lead] {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* ── A line that needs a look, on the page's own violet ──────────────── */
+  .px-note {
+    border-radius: 1rem;
+    border: 1px solid var(--px-warn-line);
+    background: var(--px-warn);
+    color: var(--px-warn-ink);
+  }
+  .px-note--bad {
+    border-color: var(--px-bad-line);
+    background: var(--px-bad);
+    color: var(--px-bad-ink);
+  }
+
+  /* ── The strip: a row of choices, always in sight (strip.tsx) ────────── */
+  .px-strip {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    gap: 0.2rem;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-radius: 999px;
+    padding: 0.25rem;
+    background: var(--px-tile);
+    box-shadow: inset 0 0 0 1px var(--px-tile-line);
+  }
+  .px-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .px-strip--wrap {
+    flex-wrap: wrap;
+    border-radius: 1.3rem;
+    overflow: visible;
+  }
+  .px-strip__item {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.1rem;
+    border-radius: 999px;
+    padding: 0 0.85rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--muted-foreground);
+    transition: color 0.18s ease, background-color 0.16s ease, transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .px-strip__item:hover {
+    color: var(--foreground);
+  }
+  .px-strip__item[aria-selected="true"],
+  .px-strip__item[aria-checked="true"] {
+    font-weight: 600;
+    color: var(--px-on-ink);
+  }
+  .px-strip__item:focus-visible {
+    outline-offset: -2px;
+  }
+  .px-strip__item:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .px-strip__n {
+    border-radius: 999px;
+    padding: 0.05rem 0.45rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: var(--px-hover);
+  }
+  .px-strip__item:is([aria-selected="true"], [aria-checked="true"]) .px-strip__n {
+    background: rgba(255, 255, 255, 0.55);
+  }
+  .dark .px-strip__item:is([aria-selected="true"], [aria-checked="true"]) .px-strip__n {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  /* The page's own strip: bigger, with icons, and it stays on top while the page scrolls. */
+  .px-dock {
+    background: var(--px-dock);
+    box-shadow: inset 0 0 0 1px var(--px-card-line), 0 18px 40px -30px rgba(59, 20, 129, 0.55);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .px-strip--page {
+    gap: 0.25rem;
+    padding: 0.35rem;
+  }
+  .px-strip--page .px-strip__item {
+    min-height: 2.6rem;
+    padding: 0 1.05rem;
+    font-size: 0.9rem;
+  }
+  .px-strip--page .px-strip__item[aria-selected="true"] {
+    color: #fff;
+  }
+  .px-strip--page .px-strip__item[aria-selected="true"] .px-strip__n {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.24);
+  }
+  .px-strip--page .px-glide {
+    background: var(--px-btn);
+    box-shadow: var(--px-btn-shadow);
+  }
+  /* A strip that goes on past the edge fades out on that side (Glide.tsx sets data-more). */
+  [data-more="right"] {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.75rem), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2.75rem), transparent);
+  }
+  [data-more="left"] {
+    -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 2.75rem), transparent);
+    mask-image: linear-gradient(270deg, #000 calc(100% - 2.75rem), transparent);
+  }
+  [data-more="left right"] {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 2.75rem, #000 calc(100% - 2.75rem), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 2.75rem, #000 calc(100% - 2.75rem), transparent);
+  }
+  /* The highlight that slides to the chosen one (Glide.tsx). */
+  .px-glide {
+    position: absolute;
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform-origin: 0 0;
+    background: var(--px-on);
+    box-shadow: inset 0 0 0 1px var(--px-on-line);
+  }
+  :where(.px-glide ~ *) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── Buttons ─────────────────────────────────────────────────────────── */
+  .px-btn {
+    display: inline-flex;
+    min-height: 2.35rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    white-space: nowrap;
+    border-radius: 999px;
+    padding: 0 1rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .px-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .px-btn--main {
+    color: #fff;
+    background: var(--px-btn);
+    box-shadow: var(--px-btn-shadow);
+  }
+  .px-btn--main:hover:not(:disabled) {
+    background: var(--px-btn-hover);
+  }
+  .px-btn--soft {
+    border: 1px solid var(--px-card-line);
+    background: var(--card);
+  }
+  .px-btn--soft:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .px-btn--danger {
+    border: 1px solid rgba(225, 29, 72, 0.35);
+    color: #b3123a;
+    background: rgba(225, 29, 72, 0.05);
+  }
+  .px-btn--danger:hover:not(:disabled) {
+    background: rgba(225, 29, 72, 0.12);
+  }
+  .dark .px-btn--danger {
+    color: #fda4af;
+    background: rgba(251, 113, 133, 0.08);
+  }
+
+  /* ── Bars ────────────────────────────────────────────────────────────── */
+  .px-meter {
+    display: block;
+    height: 7px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(139, 92, 246, 0.16);
+  }
+  .px-meter > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--px-bar);
+  }
+
+  /* ── Movement, for people who haven't asked for less ─────────────────── */
+  @media (prefers-reduced-motion: no-preference) {
+    .px-in {
+      animation: px-in 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
+    }
+    .px-strip__item:active,
+    .px-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .px-pop {
+      animation: px-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .px-nav:hover .px-nav__icon {
+      transform: rotate(-5deg) scale(1.06);
+    }
+  }
+}
+
+@keyframes px-in {
+  from {
+    opacity: 0.2;
+    transform: translateY(6px);
+  }
+}
+@keyframes px-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
   }
 }
 
 /* Ids and codes (Stripe and Razorpay ids, plan keys, IPs) show only with
-   "Show technical details" on in the top bar. See components/admin/guide.tsx. */
+   "Technical details" on in the menu. See components/admin/guide.tsx. */
 html:not(.show-tech) .tech {
   display: none !important;
 }

@@ -1,7 +1,7 @@
 import { Explain } from "@/components/admin/guide";
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { RotateCcw } from "lucide-react";
-import { Pill, Section } from "@/components/admin/primitives";
+import { Section } from "@/components/admin/primitives";
 import {
   adminApi,
   type PlanLimitCell,
@@ -9,9 +9,12 @@ import {
   type PlanLimitsView,
   type PlanLimitVersion,
 } from "@/components/admin/api/adminApi";
-import { Btn, Confirm, ErrorBox, fmtDate, inputCls, Loading, PageTitle, useLoad, useToast } from "@/components/admin/kit";
+import { Btn, Confirm, ErrorBox, fmtDate, inputCls, Loading, useLoad, useToast } from "@/components/admin/kit";
+import { Choices } from "@/components/admin/strip";
 
-/* PLAN LIMITS: every number each kind of account gets, hiring agent included.
+/* PLAN LIMITS (Plans, Limits): every number each kind of account gets, hiring
+   agent included. Pick a plan, then which of its limits to see: only those are
+   on screen. "Compare plans" puts every plan side by side.
    The code's numbers are the defaults; a number saved here replaces one on
    every server within ten seconds, with no deploy - the quota checks, the
    plan cards, ANIE and the agent all read it. The server checks every number
@@ -22,10 +25,10 @@ import { Btn, Confirm, ErrorBox, fmtDate, inputCls, Loading, PageTitle, useLoad,
    users; a retired plan (Lite, Company, Agency Elite) only while someone is
    on it, shown apart; Free after its first month and Starter at the India
    price only while credits are off. With credits on, the limits credits
-   replace (CVs, searches, emails, interviews, ANIE) are folded away under
-   each group: they apply again only if credits are turned off. The page
-   says so at the top, so the team knows which numbers still matter: the
-   caps credits don't pay for (mailboxes, sign-ins, ZIP size, autopilot). */
+   replace (CVs, searches, emails, interviews, ANIE) are under a choice of
+   their own, "Only if credits are off": the other two hold the numbers that
+   still matter, the caps credits don't pay for (mailboxes, sign-ins, how many
+   autopilot roles). */
 
 const GROUPS = ["Recruiter", "Hiring agent"] as const;
 
@@ -78,10 +81,13 @@ function pending(view: PlanLimitsView, version: string, typed: Record<string, st
   return { changes, errors };
 }
 
-export function PlanLimits() {
+/** Typed but not saved: by plan, then by limit. */
+export type TypedLimits = Record<string, Record<string, string>>;
+
+export function PlanLimits({ typed, setTyped }: { typed: TypedLimits; setTyped: Dispatch<SetStateAction<TypedLimits>> }) {
   const { data, error, loading, reload, setData } = useLoad(() => adminApi.planLimits());
   const [version, setVersion] = useState("FREELANCER_PRO");
-  const [typed, setTyped] = useState<Record<string, Record<string, string>>>({});
+  const [see, setSee] = useState<string>("Recruiter");
   const [confirming, setConfirming] = useState(false);
   const toast = useToast();
 
@@ -97,28 +103,14 @@ export function PlanLimits() {
   const unsaved = (key: string) => pending(data, key, typed[key] ?? {}).changes.length > 0;
   const bad = Object.keys(errors).length > 0;
   const creditsOn = !!data.creditsOn;
-  const listed = data.versions.filter((x) => !x.retired);
-  const retired = data.versions.filter((x) => x.retired);
-  const chip = (x: PlanLimitVersion) => {
-    const on = x.key === v.key;
-    return (
-      <button
-        key={x.key}
-        type="button"
-        role="radio"
-        aria-checked={on}
-        data-version={x.key}
-        onClick={() => setVersion(x.key)}
-        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-          on ? "border-primary bg-accent text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-        }`}
-      >
-        {x.label}
-        {x.retired && x.people != null && <span className="text-muted-foreground">· {fmt(x.people)} on it</span>}
-        {x.changed > 0 && <Pill tone="info">{x.changed} changed</Pill>}
-        {unsaved(x.key) && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Not saved yet" />}
-      </button>
+  const linesOf = (group: string) =>
+    data.limits.filter((line) =>
+      group === "credits" ? creditsOn && line.paidInCredits : line.group === group && !(creditsOn && line.paidInCredits),
     );
+  // A number typed wrong in a group you can't see now: its choice gets the dot.
+  const has = (group: string) => {
+    const keys = [...changes.map((c) => c.line.key as string), ...Object.keys(errors)];
+    return linesOf(group).some((line) => keys.includes(line.key));
   };
   const row = (line: PlanLimitLine) => {
     const cell = cellOf(line, v.key);
@@ -129,11 +121,11 @@ export function PlanLimits() {
     const id = `limit-${line.key}`;
     const atDefault = !cell.changed && (text === undefined || parse(text, line).value === null || parse(text, line).value === cell.codeDefault);
     return (
-      <li key={line.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3" data-limit={line.key}>
-        <label htmlFor={id} className="min-w-[14rem] flex-1 text-sm">
+      <li key={line.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5" data-limit={line.key}>
+        <label htmlFor={id} className="min-w-[12rem] flex-1 text-sm font-medium">
           {name(line)}
           {(!cell.own || cell.changed || cell.value !== cell.codeDefault) && (
-            <span className="mt-0.5 block text-xs text-muted-foreground">
+            <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
               {!cell.own
                 ? `Same as ${v.followsLabel}: change it there.`
                 : cell.changed
@@ -160,15 +152,15 @@ export function PlanLimits() {
               title={`Back to the default (${fmt(cell.codeDefault)})`}
               disabled={atDefault}
               onClick={() => type(line.key, "")}
-              className="px-2"
+              className="!px-3"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-4 w-4" aria-hidden />
             </Btn>
           </div>
         ) : (
           <div className="flex items-center gap-2">
             <span className="w-36 px-3 text-right text-sm tabular-nums text-muted-foreground">{fmt(cell.value)}</span>
-            <span aria-hidden className="w-8" />
+            <span aria-hidden className="w-10" />
           </div>
         )}
         {err && (
@@ -180,67 +172,64 @@ export function PlanLimits() {
     );
   };
 
+  const groupName: Record<string, string> = { Recruiter: "For recruiters", "Hiring agent": "For the hiring agent", credits: "Only if credits are off" };
+
   return (
-    <div className="space-y-4 pb-20">
-      <PageTitle title="Plan limits" />
-
-      <Explain title="What these limits cover">
-        <p>
-          These are the caps each plan has on things credits don't pay for: connected mailboxes, team sign-ins, CVs in
-          one ZIP upload and how much the hiring autopilot may do. They always apply.
-        </p>
-        <p>
-          The older per-day and per-month allowances for CVs, searches, emails, interviews and ANIE come from before
-          credits. They apply only while credits are turned off on the Credits page
-          {creditsOn ? ", so for now they're folded away under each group." : "."}
-        </p>
-      </Explain>
-
-      <div role="radiogroup" aria-label="Which kind of account" className="space-y-2" data-versions>
-        <div className="flex flex-wrap gap-2">{listed.map(chip)}</div>
-        {retired.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2" data-retired-versions>
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">No longer sold</span>
-            {retired.map(chip)}
+    <>
+      <div className="flex flex-col gap-3">
+        <Choices
+          label="See"
+          value={see}
+          onChange={setSee}
+          options={[
+            ...GROUPS.map((g) => ({ value: g as string, label: groupName[g], dirty: has(g) })),
+            ...(linesOf("credits").length ? [{ value: "credits", label: groupName.credits, dirty: has("credits") }] : []),
+            { value: "compare", label: "Compare plans" },
+          ]}
+        />
+        {see !== "compare" && (
+          <div data-versions>
+            <Choices
+              label="Plan"
+              value={v.key}
+              onChange={setVersion}
+              options={data.versions.map((x) => ({
+                value: x.key,
+                label: x.label,
+                n: x.retired ? (x.people != null ? `no longer sold, ${fmt(x.people)} on it` : "no longer sold") : x.changed > 0 ? `${x.changed} changed` : undefined,
+                dirty: unsaved(x.key),
+              }))}
+            />
           </div>
         )}
       </div>
 
-      <VersionNote v={v} />
-
-      {GROUPS.map((group) => {
-        const lines = data.limits.filter((line) => line.group === group);
-        const applying = lines.filter((line) => !(creditsOn && line.paidInCredits));
-        const byCredits = lines.filter((line) => creditsOn && line.paidInCredits);
-        return (
-          <Section key={group} title={group}>
-            <ul className="divide-y" data-group={group}>
-              {applying.map((line) => row(line))}
-            </ul>
-            {byCredits.length > 0 && (
-              <details className="border-t" data-paid-in-credits={group}>
-                <summary className="cursor-pointer px-4 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-                  Paid in credits now ({byCredits.length}): used only if credits are turned off
-                </summary>
-                <ul className="divide-y border-t opacity-80">{byCredits.map((line) => row(line))}</ul>
-              </details>
+      {see === "compare" ? (
+        <Compare view={data} />
+      ) : (
+        <>
+          <Section title={`${v.label}: ${groupName[see]?.toLowerCase() ?? see}`} sub={<VersionNote v={v} />}>
+            {see === "credits" && (
+              <p className="border-b px-4 py-3 text-sm text-muted-foreground sm:px-5">
+                These are paid in credits now, so these numbers do nothing. They apply again only if credits are turned off.
+              </p>
             )}
+            <ul className="divide-y" data-group={see}>
+              {linesOf(see).map((line) => row(line))}
+            </ul>
           </Section>
-        );
-      })}
-
-      <Compare view={data} />
-
-      <Explain title="What happens when you lower a limit">
-        <p>
-          Nothing is taken back: someone already over it just can't use more until it resets, and mailboxes already connected
-          stay connected. Plans you add on the Plans page use the limits of the plan they're based on. Every change is recorded.
-        </p>
-      </Explain>
+          <Explain title="What happens when you lower a limit">
+            <p>
+              Nothing is taken back: someone already over it just can't use more until it resets, and mailboxes already connected
+              stay connected. Plans you added use the limits of the plan they're based on. Every change is recorded.
+            </p>
+          </Explain>
+        </>
+      )}
 
       {(changes.length > 0 || bad) && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur" data-savebar>
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div className="sticky bottom-3 z-30" data-savebar>
+          <div className="px-dock flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
             <span className="text-sm">
               {bad
                 ? "Fix the number marked in red to save."
@@ -288,7 +277,7 @@ export function PlanLimits() {
         />
       )}
       {toast.node}
-    </div>
+    </>
   );
 }
 
@@ -305,7 +294,7 @@ function whoGetsIt(v: PlanLimitVersion, all: PlanLimitVersion[]) {
 
 function VersionNote({ v }: { v: PlanLimitVersion }) {
   return (
-    <p className="text-xs text-muted-foreground" data-version-note>
+    <span data-version-note>
       {v.follows
         ? `${v.label} sets only the numbers you can edit below; the rest are ${v.followsLabel}'s. `
         : ""}
@@ -314,7 +303,7 @@ function VersionNote({ v }: { v: PlanLimitVersion }) {
             v.updatedAt ? ` on ${fmtDate(v.updatedAt)}` : ""
           }.`
         : "Every number is the default."}
-    </p>
+    </span>
   );
 }
 
@@ -329,15 +318,15 @@ function Compare({ view }: { view: PlanLimitsView }) {
   return (
     <Section title="All plans side by side">
       {hidden > 0 && (
-        <p className="px-4 pb-2 text-xs text-muted-foreground">
+        <p className="px-4 pb-3 text-xs text-muted-foreground sm:px-5">
           Only the limits that apply now. {hidden} more are paid in credits, so they apply only if credits are turned off.
         </p>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs" data-compare>
+      <div className="relative overflow-x-auto">
+        <table className="w-full text-[13px]" data-compare>
           <thead className="bg-muted text-muted-foreground">
             <tr>
-              <th scope="col" className="sticky left-0 min-w-[15rem] bg-muted px-3 py-2 text-left align-bottom font-medium">
+              <th scope="col" className="sticky left-0 z-10 min-w-[11rem] bg-muted px-3 sm:min-w-[15rem] py-2 text-left align-bottom font-medium">
                 Limit
               </th>
               {view.versions.map((x) => (
@@ -351,7 +340,7 @@ function Compare({ view }: { view: PlanLimitsView }) {
           {GROUPS.map((group) => (
             <tbody key={group} className="divide-y">
               <tr>
-                <th colSpan={view.versions.length + 1} scope="colgroup" className="bg-card px-3 pb-1 pt-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <th colSpan={view.versions.length + 1} scope="colgroup" className="px-3 pb-1 pt-4 text-left text-xs font-semibold text-muted-foreground">
                   {group}
                 </th>
               </tr>
@@ -359,7 +348,7 @@ function Compare({ view }: { view: PlanLimitsView }) {
                 .filter((line) => line.group === group && shown(line))
                 .map((line) => (
                   <tr key={line.key}>
-                    <th scope="row" className="sticky left-0 min-w-[15rem] bg-card px-3 py-1.5 text-left font-normal">
+                    <th scope="row" className="sticky left-0 z-10 min-w-[11rem] bg-card px-3 sm:min-w-[15rem] py-1.5 text-left font-normal">
                       {name(line)}
                     </th>
                     {line.cells.map((c) => (
@@ -370,7 +359,7 @@ function Compare({ view }: { view: PlanLimitsView }) {
                       >
                         {fmt(c.value)}
                         {c.changed && <span className="sr-only"> (changed from {fmt(c.codeDefault)})</span>}
-                        {c.changed && <span aria-hidden className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-blue-500 align-middle" />}
+                        {c.changed && <span aria-hidden className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" />}
                       </td>
                     ))}
                   </tr>

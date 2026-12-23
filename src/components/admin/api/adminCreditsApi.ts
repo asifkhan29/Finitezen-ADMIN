@@ -240,10 +240,11 @@ export const adminCreditsApi = {
       `/api/admin/credits/charges/${encodeURIComponent(chargeId)}/refund`,
       post({ units, reason }),
     ),
-  refundTopUp: (topUpId: string, unusedOnly: boolean, note: string) =>
+  /** late: refund even though it was paid more than 7 days ago (the Refunds policy's window). */
+  refundTopUp: (topUpId: string, unusedOnly: boolean, note: string, late = false) =>
     request<{ refund: { amountShown: string; creditsTaken: number }; balance: Balance }>(
       `/api/admin/credits/topups/${encodeURIComponent(topUpId)}/refund`,
-      post({ unusedOnly, note }),
+      post({ unusedOnly, note, late }),
     ),
 };
 

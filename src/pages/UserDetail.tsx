@@ -1,28 +1,32 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Ban, CalendarClock, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
-import { CountryPill, Pill, Section, Stat, Td, Th } from "@/components/admin/primitives";
+import { Ban, CalendarClock, ChevronLeft, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
+import { CountryPill, initials, Pill, Section } from "@/components/admin/primitives";
 import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, RETIRED, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import { UserCredits } from "@/components/admin/UserCredits";
-import { Explain, Tabs, useTab, Tech } from "@/components/admin/guide";
+import { Explain, Tech } from "@/components/admin/guide";
+import { PageFrame, useTab } from "@/components/admin/page";
+import { PERSON_PARTS } from "@/components/admin/pages";
+import { Choices } from "@/components/admin/strip";
 import {
-  Btn, Confirm, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, Loading, money, num, PlanPill, Select,
+  Btn, Confirm, DataTable, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, jobStatusName, Loading, money, num, PlanPill,
   SourcePill, StatusDot, UsageBar, useLoad, useToast, words,
 } from "@/components/admin/kit";
+import { signInWay } from "./SignIns";
 
 type Panel = null | "grant" | "endDate" | "endNow" | "endPaid" | "stripeCancel" | "stripeUndo" | "suspend" | "testerOn" | "testerOff" | "delete";
 
 /** A test user: an admin's grant of the TEST plan (AdminSubscriptionService.setTester). */
 const isTester = (sub: SubscriptionRow | null) => !!sub && sub.source === "ADMIN_GRANT" && planCodeOf(sub.planKey) === "TEST";
 
-/** One account in full, and everything an admin can change on it. */
+/** One account in full, and everything an admin can change on it. One part shows at a time (PERSON_PARTS, pages.ts). */
 export function UserDetail() {
   const { id = "" } = useParams();
   const toast = useToast();
   const navigate = useNavigate();
   const [panel, setPanel] = useState<Panel>(null);
-  const [tab, setTab] = useTab(["plan", "activity", "mailboxes", "feedback", "history"]);
+  const [tab, setTab] = useTab(PERSON_PARTS.map((p) => p.id));
 
   const { data, error, loading, reload } = useLoad(async () => {
     const [overview, hr] = await Promise.all([
@@ -36,7 +40,7 @@ export function UserDetail() {
   if (error && !data) {
     return (
       <div className="space-y-3">
-        <Link to="/users" className="text-xs text-muted-foreground hover:underline">← Users</Link>
+        <Link to="/users" className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:underline"><ChevronLeft className="h-4 w-4" aria-hidden /> People</Link>
         <ErrorBox message={error} onRetry={reload} />
       </div>
     );
@@ -47,247 +51,149 @@ export function UserDetail() {
   const a = o.account;
   const sub = o.subscription;
   const suspended = data.hr?.profile?.status === "Suspended";
+  const cvs = Object.values(o.resumesBySource || {}).reduce((t, n) => t + (n || 0), 0);
   const done = (msg: string) => {
     toast.show(msg);
     reload();
   };
 
   return (
-    <div className="space-y-6">
-      {/* who */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <Link to="/users" className="text-xs text-muted-foreground hover:underline">← Users</Link>
-          <h1 className="mt-1 break-words text-xl font-semibold">{a.name || a.email}</h1>
-          <p className="break-all text-sm text-muted-foreground">{a.email}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <CountryPill c={a.country || undefined} />
-            <PlanPill planKey={sub?.planKey || a.planKey} name={sub?.planName || a.planName} />
-            <StatusDot ok={!suspended} label={suspended ? "Suspended" : "Active"} />
-            <Pill tone="muted">{a.signedUpWith === "GOOGLE" ? "Signed up with Google" : "Signed up with email code"}</Pill>
-            {!a.emailVerified && <Pill tone="warn">Sign-up not finished</Pill>}
-          </div>
-        </div>
-        <Btn tone={suspended ? "default" : "danger"} onClick={() => setPanel("suspend")}>
-          {suspended ? <ShieldCheck className="h-3.5 w-3.5" /> : <Ban className="h-3.5 w-3.5" />}
-          {suspended ? "Let back in" : "Suspend"}
-        </Btn>
-      </div>
-
-      {error && <ErrorBox message={error} onRetry={reload} />}
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Joined" value={fmtDay(a.joinedAt)} sub={fromNow(a.joinedAt)} />
-        <Stat label="Last sign-in" value={a.lastSignInAt ? fromNow(a.lastSignInAt) : "Never"} sub={`${num(a.signIns30d)} sign-ins in 30 days`} />
-        <Stat label="Searches" value={num(o.searches30d)} sub="last 30 days" />
-        <Stat label="CVs saved" value={num(Object.values(o.resumesBySource || {}).reduce((t, n) => t + (n || 0), 0))} sub="all time" />
-      </div>
-
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "plan", label: "Plan and credits" },
-          { id: "activity", label: "What they've done", badge: o.agentJobs.length || undefined },
-          { id: "mailboxes", label: "Mailboxes", badge: o.mailboxes.length || undefined },
-          { id: "feedback", label: "Feedback", badge: o.feedback.length || undefined },
-          { id: "history", label: "Sign-ins and history" },
+    <>
+      <PageFrame
+        back={{ to: "/users", label: "People" }}
+        avatar={<span className="px-avatar h-12 w-12 text-base sm:h-14 sm:w-14 sm:text-lg" aria-hidden>{initials(a.name || a.email)}</span>}
+        title={a.name || a.email}
+        meta={
+          <>
+            {a.name && <p className="px-hero__soft break-all text-sm">{a.email}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <PlanPill planKey={sub?.planKey || a.planKey} name={sub?.planName || a.planName} />
+              <StatusDot ok={!suspended} label={suspended ? "Suspended" : "Active"} />
+              <CountryPill c={a.country} />
+              <span className="px-hero__soft text-xs">{a.signedUpWith === "GOOGLE" ? "Signed up with Google" : "Signed up with email code"}</span>
+              {!a.emailVerified && <Pill tone="warn">Didn't finish signing up</Pill>}
+            </div>
+            <p className="tech px-hero__soft mt-2 text-xs">Account id: <span className="break-all font-mono">{a.userId}</span></p>
+          </>
+        }
+        side={suspended && <Btn onClick={() => setPanel("suspend")}><ShieldCheck className="h-4 w-4" aria-hidden /> Let back in</Btn>}
+        stats={[
+          { label: "Joined", value: fmtDay(a.joinedAt), sub: fromNow(a.joinedAt) },
+          { label: "Last sign-in", value: a.lastSignInAt ? fromNow(a.lastSignInAt) : "Never", sub: `${num(a.signIns30d)} in 30 days` },
+          { label: "Searches", value: num(o.searches30d), sub: "in 30 days" },
+          { label: "CVs saved", value: num(cvs), sub: "so far" },
         ]}
-      />
+        parts={PERSON_PARTS}
+        marks={{
+          mailboxes: o.mailboxes.length ? { n: o.mailboxes.length } : undefined,
+          feedback: o.feedback.length ? { n: o.feedback.length } : undefined,
+        }}
+        tab={tab}
+        onTab={setTab}
+      >
+        {error && <ErrorBox message={error} onRetry={reload} />}
 
-      {tab === "plan" && (
-      <div className="space-y-6" role="tabpanel" aria-labelledby="tab-plan">
-      <Section title="Plan">
-        <div className="space-y-4 p-4">
-          <PlanSummary sub={sub} />
-          <div className="flex flex-wrap gap-2">
-            <PlanActions sub={sub} onPick={setPanel} />
-          </div>
-        </div>
-      </Section>
+        {tab === "plan" && (
+          <Section title="Their plan">
+            <div className="space-y-5 p-4 sm:p-5">
+              <PlanSummary sub={sub} />
+              <div className="flex flex-wrap gap-2">
+                <PlanActions sub={sub} onPick={setPanel} />
+              </div>
+            </div>
+          </Section>
+        )}
 
-      {/* credits: balance, give, remove, refund */}
-      <UserCredits userId={a.userId} />
+        {/* balance, give, remove, refund */}
+        {tab === "credits" && <UserCredits userId={a.userId} />}
 
-      {/* usage */}
-      <Section title="What they've used" action={<span className="text-xs text-muted-foreground">against their plan's limits</span>}>
-        <div className="p-4"><Usage o={o} /></div>
-      </Section>
+        {tab === "usage" && (
+          <Section title="Usage" sub="What they've used, against what their plan allows.">
+            <div className="p-4 sm:p-5"><Usage o={o} /></div>
+          </Section>
+        )}
 
-      </div>
-      )}
+        {tab === "activity" && <Done o={o} hr={data.hr} />}
 
-      {tab === "activity" && (
-      <div className="space-y-6" role="tabpanel" aria-labelledby="tab-activity">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Section title={`Hiring agent jobs (${o.agentJobs.length})`}>
-          {o.agentJobs.length === 0 ? (
-            <Empty>No hiring jobs.</Empty>
-          ) : (
-            <ul className="divide-y">
-              {o.agentJobs.slice(0, 20).map((j) => (
-                <li key={j.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                  <Link to={`/agent/${j.id}`} className="min-w-0 truncate font-medium hover:underline">{j.title || "Untitled job"}</Link>
-                  <span className="shrink-0 text-xs text-muted-foreground">{words(j.status)} · {num(j.candidates)} candidates</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-
-        <Section title="Other activity">
-          <dl className="grid grid-cols-2 gap-3 p-4 text-sm">
-            <Fact k="ANIE chats" v={num(o.anieConversations)} />
-            <Fact k="Interview campaigns" v={num(o.interviews?.campaigns)} />
-            <Fact k="Interviews" v={Object.entries(o.interviews?.sessionsByStatus || {}).map(([k, v]) => `${v} ${words(k).toLowerCase()}`).join(", ") || "None"} />
-            <Fact k="Resumes saved" v={Object.entries(o.resumesBySource || {}).map(([k, v]) => `${num(v)} ${words(k).toLowerCase()}`).join(", ") || "None"} />
-            <Fact k="Privacy terms" v={a.policyVersion ? `Accepted ${a.policyVersion}, ${fmtDay(a.policyAcceptedAt)}` : "Not yet"} />
-            {data.hr && <Fact k="Emails sent (all time)" v={num(data.hr.stats.lifetimeEmailsSent)} />}
-          </dl>
-        </Section>
-
-      </div>
-      </div>
-      )}
-
-      {tab === "mailboxes" && (
-      <div role="tabpanel" aria-labelledby="tab-mailboxes">
-        <Section title={`Mailboxes (${o.mailboxes.length})`}>
-          {o.mailboxes.length === 0 ? (
-            <Empty>No mailbox connected.</Empty>
-          ) : (
-            <ul className="divide-y">
-              {o.mailboxes.map((m) => (
-                <li key={m.email + m.connectedAt} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                  <span className="min-w-0 truncate">{m.email}</span>
-                  <span className="shrink-0"><StatusDot ok={m.active} label={m.active ? "Connected" : "Disconnected"} /></span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-
-      </div>
-      )}
-
-      {tab === "feedback" && (
-      <div role="tabpanel" aria-labelledby="tab-feedback">
-        <Section title={`Feedback and support requests (${o.feedback.length})`}>
-          {o.feedback.length === 0 ? (
-            <Empty>No feedback or support requests from them.</Empty>
-          ) : (
-            <ul className="max-h-72 divide-y overflow-y-auto">
-              {o.feedback.map((f, i) => (
-                <li key={i} className="px-4 py-2.5 text-sm">
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>
-                      {f.source === "SIDEBAR" || f.source === "LOGOUT"
-                        ? `${f.rating ? "★".repeat(f.rating) + "☆".repeat(5 - f.rating) : "No rating"} · Feedback, ${f.source === "LOGOUT" ? "when signing out" : "from the Feedback page"}`
-                        : "Support request"}
-                      {f.status === "Resolved" ? " · resolved" : ""}
+        {tab === "mailboxes" && (
+          <Section title="Mailboxes they connected">
+            {o.mailboxes.length === 0 ? (
+              <Empty>No mailbox connected.</Empty>
+            ) : (
+              <ul className="divide-y">
+                {o.mailboxes.map((m) => (
+                  <li key={m.email + m.connectedAt} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3.5 text-sm sm:px-5">
+                    <span className="min-w-0 break-all font-medium">{m.email}</span>
+                    <span className="flex items-center gap-3 text-xs text-muted-foreground">
+                      {m.connectedAt && <span>since {fmtDay(m.connectedAt)}</span>}
+                      <StatusDot ok={m.active} label={m.active ? "Working" : "Not connected"} />
                     </span>
-                    <span>{fmtDay(f.createdAt)}</span>
-                  </div>
-                  {f.message && <p className="mt-1 whitespace-pre-wrap break-words">{f.message}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      </div>
-      )}
-
-      {tab === "activity" && data.hr && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Section title="Last emails they sent">
-            {data.hr.recentEmails.length === 0 ? (
-              <Empty>None.</Empty>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/40 text-xs text-muted-foreground"><tr><Th>To</Th><Th>Status</Th><Th>When</Th></tr></thead>
-                  <tbody className="divide-y">
-                    {data.hr.recentEmails.map((e: any, i: number) => (
-                      <tr key={i}><Td className="max-w-[200px] truncate" title={e.to}>{e.to}</Td><Td>{e.status}</Td><Td className="whitespace-nowrap text-muted-foreground">{fmtDate(e.ts)}</Td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  </li>
+                ))}
+              </ul>
             )}
           </Section>
-          <Section title="Last resumes saved">
-            {data.hr.recentResumes.length === 0 ? (
-              <Empty>None.</Empty>
+        )}
+
+        {tab === "feedback" && (
+          <Section title="What they wrote to us">
+            {o.feedback.length === 0 ? (
+              <Empty>No help requests or feedback from them.</Empty>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/40 text-xs text-muted-foreground"><tr><Th>File</Th><Th>How</Th><Th>When</Th></tr></thead>
-                  <tbody className="divide-y">
-                    {data.hr.recentResumes.map((r: any, i: number) => (
-                      <tr key={i}><Td className="max-w-[200px] truncate" title={r.file}>{r.file}</Td><Td>{r.method || "Email"}</Td><Td className="whitespace-nowrap text-muted-foreground">{fmtDate(r.ts)}</Td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="divide-y">
+                {o.feedback.map((f, i) => {
+                  const isFeedback = f.source === "SIDEBAR" || f.source === "LOGOUT";
+                  return (
+                    <li key={i} className="px-4 py-4 text-sm sm:px-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <Pill tone={isFeedback ? "muted" : "info"}>{isFeedback ? "Feedback" : "Help request"}</Pill>
+                          {isFeedback && <span>{f.rating ? `${"★".repeat(f.rating)}${"☆".repeat(5 - f.rating)}` : "No rating"}, {f.source === "LOGOUT" ? "when signing out" : "from the Feedback page"}</span>}
+                          {f.status === "Resolved" && <span>resolved</span>}
+                        </span>
+                        <span>{fmtDay(f.createdAt)}</span>
+                      </div>
+                      {f.message && <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed">{f.message}</p>}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </Section>
-        </div>
-      )}
+        )}
 
-      {tab === "history" && (
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" role="tabpanel" aria-labelledby="tab-history">
-        <Section title="Recent sign-ins">
-          {o.recentSignIns.length === 0 ? (
-            <Empty>No sign-ins recorded yet.</Empty>
-          ) : (
-            <ul className="max-h-80 divide-y overflow-y-auto">
-              {o.recentSignIns.map((s, i) => (
-                <li key={i} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                  <span>{fmtDate(s.at)}{s.firstSignIn && <span className="ml-2 text-xs text-emerald-600 dark:text-emerald-400">first</span>}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{s.method === "GOOGLE" ? "Google" : "Email code"}{s.ip ? <Tech>{` · ${s.ip}`}</Tech> : ""}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-        <Section title="History" action={<span className="text-xs text-muted-foreground">admin changes, billing, plan</span>}>
-          {o.history.length === 0 ? (
-            <Empty>Nothing recorded.</Empty>
-          ) : (
-            <ul className="max-h-80 divide-y overflow-y-auto">
-              {o.history.map((h, i) => (
-                <li key={i} className="px-4 py-2.5 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium">{words(h.action)}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{fmtDate(h.createdAt || h.at)}</span>
-                  </div>
-                  {h.details && Object.keys(h.details).length > 0 && (
-                    <div className="tech mt-0.5 break-words text-xs text-muted-foreground">
-                      {Object.entries(h.details).slice(0, 6).map(([k, v]) => `${words(k)}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(" · ")}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      </div>
-      )}
+        {tab === "history" && <History o={o} />}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-red-500/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold">Delete this account</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Removes their CVs, searches, ANIE chats, mailboxes, autopilot jobs and sign-in for good. Payment records are kept.
-          </p>
-        </div>
-        <Btn tone="danger" className="shrink-0" onClick={() => setPanel("delete")}>
-          <Trash2 className="h-3.5 w-3.5" />
-          Delete account
-        </Btn>
-      </div>
-
-      <p className="tech text-xs text-muted-foreground">Account id: <span className="font-mono">{a.userId}</span></p>
+        {tab === "account" && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="px-card flex flex-col items-start gap-4 p-4 sm:p-5">
+              <div className="flex-grow">
+                <h2 className="text-base font-semibold">{suspended ? "Let them back in" : "Suspend this account"}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {suspended
+                    ? "They're suspended now. They could sign in again straight away."
+                    : "They're signed out everywhere and can't sign in again until you let them back in. Their data stays."}
+                </p>
+              </div>
+              <Btn tone={suspended ? "primary" : "danger"} onClick={() => setPanel("suspend")}>
+                {suspended ? <ShieldCheck className="h-4 w-4" aria-hidden /> : <Ban className="h-4 w-4" aria-hidden />}
+                {suspended ? "Let back in" : "Suspend"}
+              </Btn>
+            </div>
+            <div className="px-card flex flex-col items-start gap-4 p-4 sm:p-5">
+              <div className="flex-grow">
+                <h2 className="text-base font-semibold">Delete this account</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Removes their CVs, searches, ANIE chats, mailboxes, autopilot jobs and sign-in for good. Payment records are kept.
+                </p>
+              </div>
+              <Btn tone="danger" onClick={() => setPanel("delete")}>
+                <Trash2 className="h-4 w-4" aria-hidden /> Delete account
+              </Btn>
+            </div>
+          </div>
+        )}
+      </PageFrame>
 
       {/* dialogs */}
       {panel === "delete" && (
@@ -368,15 +274,147 @@ export function UserDetail() {
         />
       )}
       {toast.node}
-    </div>
+    </>
+  );
+}
+
+/** Their hiring jobs, emails, CVs and the rest: one list at a time. */
+function Done({ o, hr }: { o: AccountOverview; hr: HrDetailResponse | null }) {
+  const [show, setShow] = useState("jobs");
+  const emails: any[] = hr?.recentEmails || [];
+  const cvs: any[] = hr?.recentResumes || [];
+  return (
+    <>
+      <Choices
+        label="Show"
+        value={show}
+        onChange={setShow}
+        options={[
+          { value: "jobs", label: "Hiring jobs", n: o.agentJobs.length },
+          ...(hr ? [{ value: "emails", label: "Last emails" }, { value: "cvs", label: "Last CVs" }] : []),
+          { value: "rest", label: "Everything else" },
+        ]}
+      />
+      {show === "jobs" && (
+        <Section title="Their hiring jobs">
+          <DataTable
+            rows={o.agentJobs}
+            keyOf={(j) => j.id}
+            empty="No hiring jobs."
+            what="jobs"
+            cols={[
+              { label: "Job", lead: true, cell: (j) => <Link to={`/agent/${j.id}`} className="font-semibold hover:underline">{j.title || "Untitled job"}</Link> },
+              { label: "Status", cell: (j) => jobStatusName(j.status) },
+              { label: "Candidates", right: true, cell: (j) => num(j.candidates) },
+            ]}
+          />
+        </Section>
+      )}
+      {show === "emails" && (
+        <Section title="Last emails they sent">
+          <DataTable
+            rows={emails}
+            keyOf={(_, i) => String(i)}
+            empty="They haven't sent any."
+            what="emails"
+            cols={[
+              { label: "To", lead: true, cell: (e) => <span className="break-words font-semibold">{e.to}</span> },
+              { label: "Status", cell: (e) => e.status },
+              { label: "When", cell: (e) => fmtDate(e.ts) },
+            ]}
+          />
+        </Section>
+      )}
+      {show === "cvs" && (
+        <Section title="Last CVs they saved">
+          <DataTable
+            rows={cvs}
+            keyOf={(_, i) => String(i)}
+            empty="They haven't saved any."
+            what="CVs"
+            cols={[
+              { label: "File", lead: true, cell: (r) => <span className="break-words font-semibold">{r.file}</span> },
+              { label: "How", cell: (r) => r.method || "Email" },
+              { label: "When", cell: (r) => fmtDate(r.ts) },
+            ]}
+          />
+        </Section>
+      )}
+      {show === "rest" && (
+        <Section title="Everything else">
+          <dl className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
+            <Fact k="ANIE chats" v={num(o.anieConversations)} />
+            <Fact k="Interview campaigns" v={num(o.interviews?.campaigns)} />
+            <Fact k="Interviews" v={Object.entries(o.interviews?.sessionsByStatus || {}).map(([k, v]) => `${v} ${words(k).toLowerCase()}`).join(", ") || "None"} />
+            <Fact k="CVs saved" v={Object.entries(o.resumesBySource || {}).map(([k, v]) => `${num(v)} ${words(k).toLowerCase()}`).join(", ") || "None"} />
+            {hr && <Fact k="Emails sent so far" v={num(hr.stats.lifetimeEmailsSent)} />}
+            <Fact k="Privacy terms" v={o.account.policyVersion ? `Accepted ${o.account.policyVersion}, ${fmtDay(o.account.policyAcceptedAt)}` : "Not accepted yet"} />
+          </dl>
+        </Section>
+      )}
+    </>
+  );
+}
+
+function History({ o }: { o: AccountOverview }) {
+  const [show, setShow] = useState("signins");
+  return (
+    <>
+      <Choices
+        label="Show"
+        value={show}
+        onChange={setShow}
+        options={[
+          { value: "signins", label: "Sign-ins", n: o.recentSignIns.length },
+          { value: "changes", label: "Changes to the account", n: o.history.length },
+        ]}
+      />
+      {show === "signins" ? (
+        <Section title="Last sign-ins">
+          <DataTable
+            rows={o.recentSignIns}
+            keyOf={(s, i) => `${s.at}-${i}`}
+            empty="No sign-ins recorded yet."
+            what="sign-ins"
+            cols={[
+              { label: "When", lead: true, cell: (s) => <span className="flex flex-wrap items-center gap-2 font-medium">{fmtDate(s.at)}{s.firstSignIn && <Pill tone="ok">First time</Pill>}</span> },
+              { label: "How", cell: (s) => signInWay(s.method) },
+              { label: "IP address", tech: true, cell: (s) => <span className="font-mono text-xs">{s.ip || "—"}</span> },
+            ]}
+          />
+        </Section>
+      ) : (
+        <Section title="Changes" sub="By an admin, by a payment, or by a plan.">
+          {o.history.length === 0 ? (
+            <Empty>Nothing recorded.</Empty>
+          ) : (
+            <ul className="divide-y">
+              {o.history.map((h, i) => (
+                <li key={i} className="px-4 py-3 text-sm sm:px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
+                    <span className="font-medium">{words(h.action)}</span>
+                    <span className="text-xs text-muted-foreground">{fmtDate(h.createdAt || h.at)}</span>
+                  </div>
+                  {h.details && Object.keys(h.details).length > 0 && (
+                    <div className="tech mt-0.5 break-words text-xs text-muted-foreground">
+                      {Object.entries(h.details).slice(0, 6).map(([k, v]) => `${words(k)}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`).join(" · ")}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      )}
+    </>
   );
 }
 
 function Fact({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="min-w-0">
+    <div className="px-tile px-4 py-3 text-sm">
       <dt className="text-xs text-muted-foreground">{k}</dt>
-      <dd className="mt-0.5 break-words">{v}</dd>
+      <dd className="mt-0.5 break-words font-medium">{v}</dd>
     </div>
   );
 }
@@ -395,7 +433,7 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-lg font-semibold">{PLAN_LABEL[planCodeOf(sub.planKey)] || sub.planName || sub.planKey}</span>
+        <span className="text-2xl font-semibold tracking-[-0.03em]">{PLAN_LABEL[planCodeOf(sub.planKey)] || sub.planName || sub.planKey}</span>
         <SourcePill source={sub.source} />
         {tester && <Pill tone="warn">Test user</Pill>}
         {sub.cancelAtPeriodEnd && <Pill tone="warn">Cancels at period end</Pill>}
@@ -424,7 +462,7 @@ function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p:
   const source = sub?.source || "FREE";
   const tester = isTester(sub);
   const endPaid = (
-    <Btn tone="danger" onClick={() => onPick("endPaid")}><Undo2 className="h-3.5 w-3.5" /> End now / refund</Btn>
+    <Btn tone="danger" onClick={() => onPick("endPaid")}><Undo2 className="h-4 w-4" aria-hidden /> End now / refund</Btn>
   );
   if (source === "RAZORPAY") {
     return sub?.cancelAtPeriodEnd ? (
@@ -434,7 +472,7 @@ function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p:
       </>
     ) : (
       <>
-        <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-3.5 w-3.5" /> Cancel at period end</Btn>
+        <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-4 w-4" aria-hidden /> Cancel at period end</Btn>
         {endPaid}
       </>
     );
@@ -442,12 +480,12 @@ function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p:
   if (source === "STRIPE") {
     return sub?.cancelAtPeriodEnd ? (
       <>
-        <Btn onClick={() => onPick("stripeUndo")}><RotateCcw className="h-3.5 w-3.5" /> Undo cancel</Btn>
+        <Btn onClick={() => onPick("stripeUndo")}><RotateCcw className="h-4 w-4" aria-hidden /> Undo cancel</Btn>
         {endPaid}
       </>
     ) : (
       <>
-        <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-3.5 w-3.5" /> Cancel at period end</Btn>
+        <Btn tone="danger" onClick={() => onPick("stripeCancel")}><XCircle className="h-4 w-4" aria-hidden /> Cancel at period end</Btn>
         {endPaid}
       </>
     );
@@ -455,18 +493,18 @@ function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p:
   return (
     <>
       <Btn tone="primary" onClick={() => onPick("grant")}>
-        <Gift className="h-3.5 w-3.5" /> {source === "FREE" ? "Give a plan" : source === "LAUNCH_OFFER" ? "Give a plan instead" : "Give another plan"}
+        <Gift className="h-4 w-4" aria-hidden /> {source === "FREE" ? "Give a plan" : source === "LAUNCH_OFFER" ? "Give a plan instead" : "Give another plan"}
       </Btn>
       {!tester && (source === "ADMIN_GRANT" || source === "LAUNCH_OFFER") && (
         <>
-          <Btn onClick={() => onPick("endDate")}><CalendarClock className="h-3.5 w-3.5" /> Change end date</Btn>
-          <Btn tone="danger" onClick={() => onPick("endNow")}><XCircle className="h-3.5 w-3.5" /> End now</Btn>
+          <Btn onClick={() => onPick("endDate")}><CalendarClock className="h-4 w-4" aria-hidden /> Change end date</Btn>
+          <Btn tone="danger" onClick={() => onPick("endNow")}><XCircle className="h-4 w-4" aria-hidden /> End now</Btn>
         </>
       )}
       {tester ? (
-        <Btn tone="danger" onClick={() => onPick("testerOff")}><FlaskConical className="h-3.5 w-3.5" /> Stop test user</Btn>
+        <Btn tone="danger" onClick={() => onPick("testerOff")}><FlaskConical className="h-4 w-4" aria-hidden /> Stop test user</Btn>
       ) : (
-        <Btn onClick={() => onPick("testerOn")}><FlaskConical className="h-3.5 w-3.5" /> Make test user</Btn>
+        <Btn onClick={() => onPick("testerOn")}><FlaskConical className="h-4 w-4" aria-hidden /> Make test user</Btn>
       )}
     </>
   );
@@ -539,29 +577,29 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
   return (
     <Dialog title="Give a plan" onClose={busy ? () => {} : onClose}>
       <form onSubmit={submit} className="space-y-4 text-sm">
-        <label className="block">
-          <span className="text-xs font-medium text-muted-foreground">Plan</span>
-          <Select
+        <div>
+          <Choices
+            wrap
             label="Plan"
             value={planKey}
             onChange={setPlanKey}
-            className="mt-1 w-full text-sm"
             options={[
               ...GRANTABLE.map((k) => ({
                 value: k as string,
                 label: ON_SALE.includes(k) ? PLAN_LABEL[k] : `${PLAN_LABEL[k]} (coming soon)`,
               })),
-              ...added.map((p) => ({ value: p.key, label: `${p.name} (works like ${p.base}${p.soon ? ", coming soon" : ""})` })),
+              ...added.map((p) => ({ value: p.key, label: p.name })),
             ]}
           />
+          {addedPlan && <span className="mt-1.5 block text-xs text-muted-foreground">Works like {addedPlan.base}.</span>}
           {comingSoon && (
-            <span className="mt-1 block text-xs text-muted-foreground">
+            <span className="mt-1.5 block text-xs text-muted-foreground">
               Not on sale yet: they get its limits early. To try features still in testing, use Make test user.
             </span>
           )}
-        </label>
+        </div>
         <div>
-          <span className="text-xs font-medium text-muted-foreground">Until</span>
+          <span className="text-[13px] font-medium text-foreground/85">Until</span>
           <input type="date" className={`${inputCls} mt-1`} value={endsOn} min={tomorrow()} disabled={noEnd} onChange={(e) => setEndsOn(e.target.value)} required={!noEnd} />
           <label className="mt-2 flex items-center gap-2 text-xs">
             <input type="checkbox" checked={noEnd} onChange={(e) => setNoEnd(e.target.checked)} /> No end date
@@ -569,7 +607,7 @@ function GrantDialog({ userId, current, onClose, onDone }: { userId: string; cur
           <p className="mt-1 text-xs text-muted-foreground">On that day they go back to Free and get an email saying so.</p>
         </div>
         <label className="block">
-          <span className="text-xs font-medium text-muted-foreground">Note (only admins see it)</span>
+          <span className="text-[13px] font-medium text-foreground/85">Note (only admins see it)</span>
           <input className={`${inputCls} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Pilot customer" maxLength={200} />
         </label>
         <label className="flex items-center gap-2 text-xs">
@@ -594,7 +632,8 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
   const by = sub.source === "RAZORPAY" ? "Razorpay" : "Stripe";
   const [payment, setPayment] = useState<LastPayment | null | undefined>(undefined);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [mode, setMode] = useState<"NONE" | "FULL" | "PART">("NONE");
+  const [mode, setMode] = useState<"NONE" | "FULL" | "PART" | "UNUSED">("NONE");
+  const [late, setLate] = useState(false);
   const [part, setPart] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -616,12 +655,24 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
   const partMinor = Math.round(parseFloat(part.replace(/,/g, "")) * 100);
   const partOk = Number.isFinite(partMinor) && partMinor > 0 && partMinor <= refundable;
   const canRefund = !!payment && refundable > 0;
-  const refundNow = mode === "FULL" ? refundable : mode === "PART" ? (partOk ? partMinor : 0) : 0;
+  const unused = payment?.unusedOnly ?? null;
+  const knowsCredits = payment?.planCredits != null && payment?.planCreditsLeft != null;
+  const usedCredits = knowsCredits ? Math.max(0, (payment!.planCredits as number) - (payment!.planCreditsLeft as number)) : 0;
+  const refundNow =
+    mode === "FULL" ? refundable : mode === "PART" ? (partOk ? partMinor : 0) : mode === "UNUSED" ? (unused ?? 0) : 0;
+  // More money back than the unused credits are worth: the rest of what they used becomes owed.
+  const leavesOwed = knowsCredits && unused != null && refundNow > unused;
+  const pastWindow = !!payment?.pastRefundWindow;
+  const needsLate = pastWindow && mode !== "NONE";
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === "PART" && !partOk) {
       setErr(`Enter an amount above 0 and up to ${money(refundable, cur)}.`);
+      return;
+    }
+    if (needsLate && !late) {
+      setErr("Tick \"Refund anyway\" to refund a payment older than 7 days.");
       return;
     }
     setBusy(true);
@@ -631,6 +682,7 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
         refund: mode,
         amount: mode === "PART" ? partMinor : null,
         note: note.trim() || null,
+        late: needsLate ? late : undefined,
       });
       if (r.refundProblem) {
         onDone(r.refundProblem);
@@ -647,8 +699,8 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
     }
   };
 
-  const choice = (value: "NONE" | "FULL" | "PART", label: React.ReactNode, disabled = false) => (
-    <label className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${mode === value ? "border-primary bg-primary/5" : ""} ${disabled ? "opacity-50" : "cursor-pointer"}`}>
+  const choice = (value: "NONE" | "FULL" | "PART" | "UNUSED", label: React.ReactNode, disabled = false) => (
+    <label className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 ${mode === value ? "border-primary bg-primary/[0.08]" : ""} ${disabled ? "opacity-50" : "cursor-pointer"}`}>
       <input type="radio" name="refund" className="mt-0.5" checked={mode === value} disabled={disabled} onChange={() => setMode(value)} />
       <span className="min-w-0">{label}</span>
     </label>
@@ -662,7 +714,7 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
           the "plan ended" email. To let them keep it until {fmtDay(sub.currentPeriodEnd)} instead, use Cancel at period end.
         </p>
 
-        <div className="rounded-lg border bg-muted/30 px-3 py-2">
+        <div className="px-tile px-4 py-3">
           <div className="text-xs font-medium text-muted-foreground">Last payment</div>
           {payment === undefined && !loadErr && <div className="mt-1 text-muted-foreground">Asking {by}…</div>}
           {loadErr && <div className="mt-1"><ErrorBox message={loadErr} onRetry={load} /></div>}
@@ -672,6 +724,19 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
               {money(payment.amountPaid, payment.currency)}
               {payment.paidAt ? ` on ${fmtDay(payment.paidAt)}` : ""}
               {payment.alreadyRefunded > 0 && ` · ${money(payment.alreadyRefunded, payment.currency)} already refunded`}
+              {knowsCredits && (
+                <span className="block text-xs" data-plan-credits-used>
+                  Used {usedCredits.toLocaleString()} of {(payment.planCredits as number).toLocaleString()} credits from
+                  this payment
+                </span>
+              )}
+              {payment.yearlyMonthPrice != null && (
+                <span className="block text-xs" data-yearly-refund>
+                  A yearly payment. Any refund charges the months they've had at the monthly price,{" "}
+                  {money(payment.yearlyMonthPrice, payment.currency)} a month, so the 2 free months don't stay with them.
+                  A part refund made in Razorpay instead ends the plan when the money they keep runs out.
+                </span>
+              )}
               <span className="block font-mono text-xs text-muted-foreground">{payment.reference}</span>
             </div>
           )}
@@ -680,6 +745,19 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
         <fieldset className="space-y-2">
           <legend className="mb-1 text-xs font-medium text-muted-foreground">Refund</legend>
           {choice("NONE", "No refund")}
+          {unused != null &&
+            choice(
+              "UNUSED",
+              <>
+                {payment?.yearlyMonthPrice != null ? "What they haven't had" : "Only the unused credits"} — <b>{money(unused, cur)}</b>
+                <span className="block text-xs text-muted-foreground">
+                  {payment?.yearlyMonthPrice != null
+                    ? "The year less the months they've had at the monthly price and this month's used credits. This is the usual refund."
+                    : "Nothing is owed afterwards. This is the usual refund."}
+                </span>
+              </>,
+              !canRefund || unused < 100,
+            )}
           {choice("FULL", <>All of it{canRefund && <> — <b>{money(refundable, cur)}</b></>}</>, !canRefund)}
           {choice("PART", "Part of it", !canRefund)}
           {mode === "PART" && (
@@ -694,6 +772,21 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
               />
             </div>
           )}
+          {leavesOwed && (
+            <p className="px-note px-3 py-2 text-xs" data-refund-owes>
+              This is more than their unused credits are worth, so the credits they already used become owed. They
+              can't spend again until new credits pay that off.
+            </p>
+          )}
+          {needsLate && (
+            <label className="flex items-start gap-2 px-note px-3 py-2 text-xs" data-refund-late>
+              <input type="checkbox" className="mt-0.5" checked={late} onChange={(e) => setLate(e.target.checked)} />
+              <span>
+                Paid {payment?.daysSincePaid ?? "more than 7"} days ago, past the 7-day refund window in our Refunds
+                policy. <b>Refund anyway</b>
+              </span>
+            </label>
+          )}
           {mode !== "NONE" && (
             <p className="text-xs text-muted-foreground">
               Goes back to the {by === "Razorpay" ? "card, UPI or bank account" : "card"} they paid with, from your {by} balance:{" "}
@@ -704,7 +797,7 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
         </fieldset>
 
         <label className="block">
-          <span className="text-xs font-medium text-muted-foreground">Why (only admins see it)</span>
+          <span className="text-[13px] font-medium text-foreground/85">Why (only admins see it)</span>
           <input className={`${inputCls} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Asked for a refund on day 2" maxLength={300} />
         </label>
 
@@ -719,7 +812,7 @@ function EndPaidDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
         {err && <ErrorBox message={err} />}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Btn type="button" onClick={onClose} disabled={busy}>Keep the plan</Btn>
-          <Btn type="submit" tone="danger" busy={busy} disabled={!sure || (mode === "PART" && !partOk) || payment === undefined}>
+          <Btn type="submit" tone="danger" busy={busy} disabled={!sure || (mode === "PART" && !partOk) || (needsLate && !late) || payment === undefined}>
             {refundNow > 0 ? `End now and refund ${money(refundNow, cur)}` : "End now"}
           </Btn>
         </div>
@@ -783,14 +876,14 @@ function DeleteAccountDialog({ userId, onClose, onDeleted }: { userId: string; o
           </p>
 
           {!preview.canDelete ? (
-            <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-800 dark:text-amber-200">
+            <div role="alert" className="px-note px-3 py-2">
               {preview.blockedBecause}
             </div>
           ) : (
             <>
               <div>
                 <h3 className="text-xs font-medium text-muted-foreground">Deleted</h3>
-                <ul className="mt-1 divide-y rounded-lg border" aria-label="What is deleted">
+                <ul className="mt-1 divide-y rounded-xl border" aria-label="What is deleted">
                   {items.map((i) => (
                     <li key={i.key} className="flex items-baseline justify-between gap-3 px-3 py-1.5">
                       <span className="min-w-0">{i.label}</span>
@@ -809,8 +902,8 @@ function DeleteAccountDialog({ userId, onClose, onDeleted }: { userId: string; o
                 </ul>
               </div>
               <label className="block">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Type their email to confirm: <span className="break-all font-mono text-foreground">{email}</span>
+                <span className="text-[13px] font-medium text-foreground/85">
+                  Type their email to confirm: <span className="inline-block max-w-full break-words font-mono text-foreground">{email}</span>
                 </span>
                 <input
                   className={`${inputCls} mt-1`}
@@ -869,7 +962,7 @@ function EndDateDialog({ sub, onClose, onDone }: { sub: SubscriptionRow; onClose
           {sub.planName} ({sub.source === "LAUNCH_OFFER" ? "free first month" : "given by an admin"}) now ends {sub.endsAt ? fmtDay(sub.endsAt) : "never"}.
         </p>
         <div>
-          <span className="text-xs font-medium text-muted-foreground">New end date</span>
+          <span className="text-[13px] font-medium text-foreground/85">New end date</span>
           <input type="date" className={`${inputCls} mt-1`} value={endsOn} min={tomorrow()} disabled={noEnd} onChange={(e) => setEndsOn(e.target.value)} required={!noEnd} />
           {canHaveNoEnd && (
             <label className="mt-2 flex items-center gap-2 text-xs">
@@ -892,18 +985,25 @@ function Usage({ o }: { o: AccountOverview }) {
   if (!u) return <Empty>Usage couldn't be read for this account.</Empty>;
   const rows: [string, Metric | undefined][] = [
     ["Searches", u.search],
-    ["Outreach emails", u.outreach],
-    ["Resumes saved (mail + upload)", u.resumeSaves ?? u.bulkIngest],
+    ["Emails", u.outreach],
+    ["CVs saved, from mail and uploads", u.resumeSaves ?? u.bulkIngest],
     ["Interviews", u.interviewSchedule],
   ];
   const resets = (m?: Metric) => {
     if (!m) return undefined;
-    const per = m.period ? words(m.period).toLowerCase() : "";
-    return [per, m.resetsAt ? `resets ${fromNow(m.resetsAt)}` : ""].filter(Boolean).join(" · ") || undefined;
+    const per = !m.period ? "" : /da(y|i)/i.test(m.period) ? "each day" : /month/i.test(m.period) ? "each month" : words(m.period).toLowerCase();
+    return [per, m.resetsAt ? `starts again ${fromNow(m.resetsAt)}` : ""].filter(Boolean).join(", ") || undefined;
   };
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {rows.map(([label, m]) => (m ? <UsageBar key={label} label={label} used={m.used} max={m.max} note={resets(m)} /> : null))}
+      {rows.map(([label, m]) =>
+        m && m.period === "CREDITS" ? (
+          // Credits pay for each CV: no monthly number to fill, only what the balance covers.
+          <UsageBar key={label} label={`${label}: on credits`} used={0} max={0} note={`covers about ${m.remaining.toLocaleString()} more, no monthly limit`} />
+        ) : m ? (
+          <UsageBar key={label} label={label} used={m.used} max={m.max} note={resets(m)} />
+        ) : null,
+      )}
       {u.jobsPerMonth !== undefined && <UsageBar label="Hiring jobs this month" used={u.jobsThisMonth || 0} max={u.jobsPerMonth || 0} note={`${u.jobsRunning || 0} running of ${u.maxConcurrentJobs || 0} at a time`} />}
       {u.maxGrants !== undefined && <UsageBar label="Mailboxes" used={u.activeGrants || 0} max={u.maxGrants || 0} />}
     </div>

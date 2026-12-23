@@ -1,5 +1,4 @@
-import { Download, Search, TrendingDown, TrendingUp } from "lucide-react";
-import { Dropdown } from "@/components/admin/Dropdown";
+import { Search, X } from "lucide-react";
 
 // 1. --- PRODUCTION COUNTRY CONFIGURATION ---
 // Moved here from mock data because the backend relies on these exact 2-letter codes.
@@ -24,54 +23,54 @@ export const COUNTRY_NAME: Record<Country, string> = {
 };
 // ------------------------------------------
 
+/** One number, with what it is above it. */
 export function Stat({
   label,
   value,
   sub,
   icon: Icon,
-  delta,
-  tone = "default",
 }: {
   label: string;
   value: React.ReactNode;
   sub?: React.ReactNode;
   icon?: any;
-  delta?: { value: string; up?: boolean };
-  tone?: "default" | "brand";
 }) {
   return (
-    <div className="group relative overflow-hidden rounded-xl border bg-card p-4 shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-glow)]">
-      {tone === "brand" && (
-        <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: "var(--gradient-brand)" }} />
-      )}
-      <div className="flex items-start justify-between gap-3">
+    <div className="px-card p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-2">
         <div className="text-sm font-medium text-muted-foreground">{label}</div>
         {Icon && (
-          <div className="h-8 w-8 rounded-lg grid place-items-center bg-accent text-accent-foreground">
-            <Icon className="h-4 w-4" />
-          </div>
-        )}
-      </div>
-      <div className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">{value}</div>
-      <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-        {delta && (
-          <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium ${delta.up ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-red-500/10 text-red-700 dark:text-red-400"}`}>
-            {delta.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-            {delta.value}
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
+            <Icon className="h-4 w-4" aria-hidden />
           </span>
         )}
-        {sub && <span className="truncate">{sub}</span>}
       </div>
+      <div className="mt-1 break-words text-2xl font-semibold tracking-[-0.03em] sm:text-[1.75rem] sm:leading-9">{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
 }
 
-export function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+/** A card with a name. `sub` says what is in it, when the name alone doesn't. */
+export function Section({
+  title,
+  sub,
+  action,
+  children,
+}: {
+  title: React.ReactNode;
+  sub?: React.ReactNode;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="rounded-xl border bg-card shadow-[var(--shadow-card)]">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-        {action}
+    <section className="px-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b px-4 py-3.5 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {sub && <p className="mt-0.5 text-[13px] text-muted-foreground">{sub}</p>}
+        </div>
+        {action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-sm">{action}</div>}
       </div>
       {children}
     </section>
@@ -81,92 +80,92 @@ export function Section({ title, action, children }: { title: string; action?: R
 export function Pill({ tone = "muted", children }: { tone?: "muted" | "ok" | "warn" | "bad" | "info"; children: React.ReactNode }) {
   const map = {
     muted: "bg-muted text-muted-foreground",
-    ok: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-    warn: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
-    bad: "bg-red-500/10 text-red-700 dark:text-red-400",
-    info: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
+    ok: "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300",
+    warn: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+    bad: "bg-rose-500/12 text-rose-800 dark:text-rose-300",
+    info: "bg-violet-500/14 text-violet-800 dark:text-violet-200",
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${map}`}>{children}</span>;
-}
-
-export function ExportBtn() {
-  return (
-    <button className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs hover:bg-muted">
-      <Download className="h-3.5 w-3.5" /> Export CSV
-    </button>
-  );
+  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${map}`}>{children}</span>;
 }
 
 export function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
-    <div className="relative w-full sm:w-auto">
-      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+    <div className="relative w-full sm:max-w-md">
+      <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full min-h-9 sm:w-64 rounded-md border bg-background pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+        className="min-h-11 w-full rounded-full border border-[color:var(--px-card-line)] bg-card pl-11 pr-10 text-sm shadow-[var(--px-card-shadow)] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
       />
+      {value && (
+        <button type="button" onClick={() => onChange("")} aria-label="Clear the search" className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      )}
     </div>
   );
 }
 
-// Updated to use the new 2-letter mapping dynamically
-export function CountryFilter({ value, onChange }: { value: Country | "All"; onChange: (v: Country | "All") => void }) {
-  return (
-    <Dropdown
-      aria-label="Filter by country"
-      value={value}
-      onChange={(v) => onChange(v as Country | "All")}
-      options={[
-        { value: "All", label: "🌍 All countries", text: "All countries" },
-        ...(Object.keys(COUNTRY_NAME) as Country[]).map((code) => ({
-          value: code,
-          label: `${COUNTRY_FLAG[code]} ${COUNTRY_NAME[code]}`,
-          text: COUNTRY_NAME[code],
-        })),
-      ]}
-    />
-  );
+/** The countries as choices for a <Choices label="Country">, with how many each holds. Countries with none are left out. */
+export function countryChoices(codes: (string | null | undefined)[], all = "All") {
+  const n: Record<string, number> = {};
+  for (const c of codes) if (c) n[c] = (n[c] ?? 0) + 1;
+  return [
+    { value: "", label: all, n: codes.length },
+    ...Object.keys(n)
+      .sort((a, b) => n[b] - n[a])
+      .map((c) => ({ value: c, label: `${COUNTRY_FLAG[c as Country] ?? "🌐"} ${COUNTRY_NAME[c as Country] ?? c}`, n: n[c] })),
+  ];
 }
 
-// Updated to display the Full Name but accept the 2-letter code
-export function CountryPill({ c }: { c?: Country | string }) {
+/** Takes the 2-letter code, shows the flag and the name. */
+export function CountryPill({ c }: { c?: Country | string | null }) {
   if (!c) return <span className="text-xs text-muted-foreground">—</span>;
-  
-  const flag = COUNTRY_FLAG[c as Country] || "🌐";
-  const name = COUNTRY_NAME[c as Country] || c;
-
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
-      <span>{flag}</span>
-      <span>{name}</span>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm">
+      <span aria-hidden>{COUNTRY_FLAG[c as Country] || "🌐"}</span>
+      <span>{COUNTRY_NAME[c as Country] || c}</span>
     </span>
   );
 }
 
-// Updated Th to accept colSpan if needed, and standard className
-export function Th({ children, className = "", colSpan }: { children: React.ReactNode; className?: string; colSpan?: number }) {
-  return <th colSpan={colSpan} className={`text-left font-medium px-4 py-2 ${className}`}>{children}</th>;
+/** A person in a list: their initials, name and email. */
+export function Person({ name, email, small }: { name?: string | null; email?: string | null; small?: boolean }) {
+  const shown = name || email || "No name";
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <span className={`px-avatar ${small ? "h-8 w-8 text-[11px]" : "h-10 w-10 text-xs"}`} aria-hidden>{initials(shown)}</span>
+      <span className="min-w-0">
+        <span className="block break-words font-semibold leading-snug">{shown}</span>
+        {name && email && <span className="block break-words text-xs font-normal text-muted-foreground">{email}</span>}
+      </span>
+    </span>
+  );
 }
 
-// Updated Td to accept colSpan and title
-export function Td({ children, className = "", colSpan, title }: { 
-  children: React.ReactNode; 
-  className?: string; 
+export const initials = (s: string) =>
+  s.split("@")[0].split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+
+export function Th({ children, className = "", colSpan }: { children: React.ReactNode; className?: string; colSpan?: number }) {
+  return <th colSpan={colSpan} className={`px-4 py-2.5 text-left text-xs font-semibold text-muted-foreground ${className}`}>{children}</th>;
+}
+
+export function Td({ children, className = "", colSpan, title }: {
+  children: React.ReactNode;
+  className?: string;
   colSpan?: number;
   title?: string;
 }) {
   return <td title={title} colSpan={colSpan} className={`px-4 py-3 align-top ${className}`}>{children}</td>;
 }
 
-
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="mt-1">{children}</div>
+      <span className="text-[13px] font-medium text-foreground/85">{label}</span>
+      <div className="mt-1.5">{children}</div>
     </label>
   );
 }

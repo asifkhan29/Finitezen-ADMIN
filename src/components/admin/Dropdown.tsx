@@ -50,7 +50,7 @@ const toInner = (v: string) => (v === "" ? EMPTY : v);
 const toOuter = (v: string) => (v === EMPTY ? "" : v);
 
 const FIELD =
-  "inline-flex min-h-9 min-w-0 items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:ring-2 data-[state=open]:ring-ring";
+  "inline-flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-xl border border-input bg-card px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:ring-2 data-[state=open]:ring-ring";
 
 export const Dropdown = React.forwardRef<HTMLButtonElement, Props>(function Dropdown(
   {
@@ -142,7 +142,7 @@ export const Dropdown = React.forwardRef<HTMLButtonElement, Props>(function Drop
           align={align}
           sideOffset={6}
           collisionPadding={8}
-          className={`relative z-[400] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[max(var(--radix-select-trigger-width),10rem)] max-w-[min(28rem,calc(100vw-1rem))] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 ${
+          className={`relative z-[400] max-h-[min(22rem,var(--radix-select-content-available-height))] min-w-[max(var(--radix-select-trigger-width),10rem)] max-w-[min(28rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 ${
             contentClassName ?? ""
           }`}
         >

@@ -1,7 +1,7 @@
 import { Explain } from "@/components/admin/guide";
 import { useState } from "react";
-import { ChevronDown, Pencil, Plus, Trash2, Users as UsersIcon } from "lucide-react";
-import { Pill } from "@/components/admin/primitives";
+import { Check, Pencil, Plus, Trash2, TriangleAlert, Users as UsersIcon } from "lucide-react";
+import { Pill, Section } from "@/components/admin/primitives";
 import {
   adminApi,
   GRANTABLE,
@@ -11,7 +11,12 @@ import {
   PlanView,
   RegionalPrice,
 } from "@/components/admin/api/adminApi";
-import { Btn, Confirm, Dialog, ErrorBox, inputCls, Loading, money, num, PageTitle, Select, useLoad, useToast } from "@/components/admin/kit";
+import { Btn, Confirm, Dialog, Empty, ErrorBox, inputCls, Loading, money, num, Select, useLoad, useToast } from "@/components/admin/kit";
+import { Page } from "@/components/admin/page";
+import { PAGES } from "@/components/admin/pages";
+import { Choices } from "@/components/admin/strip";
+import { Features } from "./Features";
+import { PlanLimits, type TypedLimits } from "./PlanLimits";
 
 /**
  * Country prices: people in these countries see and pay their own price; everyone
@@ -44,7 +49,7 @@ const SUGGESTED_YEARLY: Record<string, Record<string, string>> = Object.fromEntr
 const COUNTRY_NOTE: Record<string, Record<string, string>> = {};
 
 /**
- * The plans: what they cost, whether they're on sale, and their limits (limits are set in code).
+ * The plans: what they cost, whether they're on sale, and what they include. One plan shows at a time.
  * The pricing sheet's plans are sold: Free Forever, Starter, Growth and Agency, each monthly or
  * yearly. Taking one off sale takes it off the website and the checkout; people on it keep it.
  *
@@ -59,7 +64,28 @@ const COUNTRY_NOTE: Record<string, Record<string, string>> = {};
  * it was never on sale - otherwise it stays, off sale, and the card says why.
  */
 export function Plans() {
+  // Kept here, so numbers typed under Limits are still there after a look at another part.
+  const [typed, setTyped] = useState<TypedLimits>({});
+  return (
+    <Page
+      page={PAGES.plans}
+      show={{
+        sale: <PlansOnSale />,
+        limits: <PlanLimits typed={typed} setTyped={setTyped} />,
+        features: <Features />,
+      }}
+    />
+  );
+}
+
+const nameOf = (p: PlanView) => p.name || PLAN_LABEL[p.planKey] || p.planKey;
+
+/** On the website, but nobody can buy it yet. */
+const isStuck = (p: PlanView) => p.planKey !== "FREE" && p.active && !p.onSale && !p.comingSoon && !p.retired;
+
+function PlansOnSale() {
   const { data, error, loading, reload, setData } = useLoad(() => adminApi.plans(), []);
+  const [picked, setPicked] = useState("");
   const [editing, setEditing] = useState<PlanView | null>(null);
   const [saleFor, setSaleFor] = useState<PlanView | null>(null);
   const [adding, setAdding] = useState(false);
@@ -71,41 +97,45 @@ export function Plans() {
   const all = data || [];
   const sold = all.filter((p) => !p.retired);
   const retired = all.filter((p) => p.retired);
-  const card = (p: PlanView) => (
-    <PlanCard
-      key={p.planKey}
-      p={p}
-      onEdit={() => setEditing(p)}
-      onSale={() => setSaleFor(p)}
-      onDelete={() => setDeleteFor(p)}
-      onRazorpay={() => setRazorpayFor(p)}
-    />
-  );
+  const plan = all.find((p) => p.planKey === picked) ?? sold[0] ?? retired[0];
 
   return (
-    <div className="space-y-4">
-      <PageTitle title="Plans">
-        <Btn tone="primary" onClick={() => setAdding(true)}>
-          <Plus className="h-3.5 w-3.5" /> Add a plan
-        </Btn>
-      </PageTitle>
+    <>
       {error && <ErrorBox message={error} onRetry={reload} />}
       {loading && !data ? (
         <Loading label="Loading plans…" />
       ) : (
         <>
-          <BuyableNote plans={sold} />
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-plans="sold">
-            {sold.map(card)}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex min-w-0 max-w-full flex-col gap-3" data-plans>
+              {plan && (
+                <Choices
+                  label="Plan"
+                  value={plan.planKey}
+                  onChange={setPicked}
+                  options={[
+                    ...sold.map((p) => ({ value: p.planKey as string, label: nameOf(p), alert: isStuck(p) })),
+                    ...retired.map((p) => ({ value: p.planKey as string, label: nameOf(p), n: "no longer sold" })),
+                  ]}
+                />
+              )}
+            </div>
+            <Btn onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" aria-hidden /> Add a plan
+            </Btn>
           </div>
-          {retired.length > 0 && (
-            <section aria-labelledby="retired-plans" className="space-y-3 pt-2" data-plans="retired">
-              <div>
-                <h2 id="retired-plans" className="text-sm font-semibold">No longer sold</h2>
-                <p className="text-xs text-muted-foreground">Nobody can buy these. They stay here while someone is still on one.</p>
-              </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{retired.map(card)}</div>
-            </section>
+          <BuyableNote plans={sold} onPick={setPicked} />
+          {plan ? (
+            <PlanSheet
+              key={plan.planKey}
+              p={plan}
+              onEdit={() => setEditing(plan)}
+              onSale={() => setSaleFor(plan)}
+              onDelete={() => setDeleteFor(plan)}
+              onRazorpay={() => setRazorpayFor(plan)}
+            />
+          ) : (
+            !error && <div className="px-card"><Empty>No plans yet. Add one to start.</Empty></div>
           )}
         </>
       )}
@@ -164,6 +194,7 @@ export function Plans() {
           onAdded={(p) => {
             reload();
             toast.show(`${p.name} added, off sale. Give it its prices, then put it on sale.`);
+            setPicked(p.planKey);
             setEditing(p);
           }}
         />
@@ -180,7 +211,7 @@ export function Plans() {
         />
       )}
       {toast.node}
-    </div>
+    </>
   );
 }
 
@@ -244,7 +275,7 @@ function RemovePlan({
         )}
         {people > 0 && (
           <label className="block">
-            <span className="text-xs font-medium text-muted-foreground">
+            <span className="text-[13px] font-medium text-foreground/85">
               {people === 1 ? "1 person is" : `${num(people)} people are`} on it through a grant or the launch month. Move
               them to
             </span>
@@ -269,7 +300,7 @@ function RemovePlan({
             Cancel
           </Btn>
           <Btn type="button" tone="danger" busy={busy} disabled={people > 0 && !moveTo} onClick={remove}>
-            <Trash2 className="h-3.5 w-3.5" /> {people > 0 ? "Move them and remove" : "Remove plan"}
+            <Trash2 className="h-4 w-4" aria-hidden /> {people > 0 ? "Move them and remove" : "Remove plan"}
           </Btn>
         </div>
       </div>
@@ -323,7 +354,7 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
     <Dialog title="Add a plan" onClose={busy ? () => {} : onClose} wide>
       <form onSubmit={submit} className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
         <p className="text-xs text-muted-foreground sm:col-span-2">
-          A new plan works like one of the plans below: it has that plan&apos;s limits, set in code. It gets its own
+          A new plan works like one of the plans below: it has that plan&apos;s limits. It gets its own
           name and prices, and starts off sale. Next you give it its prices, then put it on sale.
         </p>
         <Field label="Name" hint={nameTaken ? "Another plan already has this name." : "What customers see, e.g. Growth Special."}>
@@ -346,13 +377,12 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
             placeholder="SOLO_PRO_YEARLY"
           />
         </Field>
-        <label className="block min-w-0 sm:col-span-2">
-          <span className="text-xs font-medium text-muted-foreground">Works like (its limits)</span>
-          <Select label="Works like" value={base} onChange={setBase} options={BASES} className="mt-1 w-full text-sm" />
+        <div className="min-w-0 sm:col-span-2">
+          <Choices wrap label="Works like" value={base} onChange={setBase} options={BASES} />
           <span className="mt-1 block text-xs text-muted-foreground">
             The same mailboxes, sign-ins, autopilot and credits as that plan.
           </span>
-        </label>
+        </div>
         <Field label="Short line under the name (optional)">
           <input className={inputCls} value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={80} aria-label="Short line" />
         </Field>
@@ -401,19 +431,28 @@ function RazorpayPlansBody({ p }: { p: PlanView }) {
   );
 }
 
-/** One line over the cards when paid plans are shown on the website but can't be bought. */
-function BuyableNote({ plans }: { plans: PlanView[] }) {
-  const stuck = plans.filter((p) => p.planKey !== "FREE" && p.active && !p.onSale && !p.comingSoon);
+/** A line on top when paid plans are shown on the website but can't be bought. */
+function BuyableNote({ plans, onPick }: { plans: PlanView[]; onPick: (key: string) => void }) {
+  const stuck = plans.filter(isStuck);
   if (stuck.length === 0) return null;
-  const names = stuck.map((p) => p.name || PLAN_LABEL[p.planKey] || p.planKey);
   return (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm text-amber-900 dark:text-amber-200" data-buyable-note>
-      <b>{names.join(", ")}</b> {stuck.length === 1 ? "is" : "are"} on the website but can&apos;t be bought yet. Each card says what&apos;s missing.
+    <div className="flex items-start gap-2.5 px-note px-4 py-3 text-sm" data-buyable-note>
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <p className="min-w-0">
+        {stuck.map((p, i) => (
+          <span key={p.planKey}>
+            {i > 0 && (i === stuck.length - 1 ? " and " : ", ")}
+            <button type="button" onClick={() => onPick(p.planKey)} className="font-semibold underline underline-offset-2">{nameOf(p)}</button>
+          </span>
+        ))}{" "}
+        {stuck.length === 1 ? "is" : "are"} on the website but can&apos;t be bought yet. Pick the plan to see what&apos;s missing.
+      </p>
     </div>
   );
 }
 
-function PlanCard({
+/** One plan: its price and what can be done with it on the left, what it includes on the right. */
+function PlanSheet({
   p,
   onEdit,
   onSale,
@@ -426,34 +465,17 @@ function PlanCard({
   onDelete: () => void;
   onRazorpay: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const missing = razorpayPlansMissing(p);
   const free = p.planKey === "FREE";
   // Sold in India only: the main price is India's rupee price and no other country has one.
   const inRow = p.regionalPrices?.IN;
-  const indiaOnly =
-    !free &&
-    (p.currency || "").toLowerCase() === "inr" &&
-    Object.keys(p.regionalPrices || {}).every((code) => code === "IN");
+  const countries = Object.entries(p.regionalPrices || {});
+  const indiaOnly = !free && (p.currency || "").toLowerCase() === "inr" && countries.every(([code]) => code === "IN");
   return (
-    <div className="flex flex-col rounded-xl border bg-card p-4 shadow-[var(--shadow-card)]">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold">{p.name || PLAN_LABEL[p.planKey]}</h2>
-            {p.recommended && <Pill tone="info">Recommended</Pill>}
-            {p.comingSoon && <Pill tone="warn">Coming soon</Pill>}
-            {p.retired && <Pill tone="muted">Retired</Pill>}
-            {p.added && <Pill tone="muted">Added</Pill>}
-          </div>
-          {p.subtitle && <p className="text-xs text-muted-foreground">{p.subtitle}</p>}
-          {p.added && (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Works like {p.baseName || PLAN_LABEL[p.baseTier || ""] || p.baseTier} <span className="tech"> · <span className="font-mono">{p.planKey}</span></span>
-            </p>
-          )}
-        </div>
-        <span className="shrink-0 whitespace-nowrap">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" data-plan={p.planKey}>
+      <section className="px-card p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-xl font-semibold tracking-[-0.02em]">{nameOf(p)}</h2>
           {p.onSale ? (
             <Pill tone="ok">On sale</Pill>
           ) : !p.exists ? (
@@ -463,82 +485,102 @@ function PlanCard({
           ) : (
             <Pill tone="muted">Not on sale</Pill>
           )}
-        </span>
-      </div>
+          {p.recommended && <Pill tone="info">Recommended</Pill>}
+          {p.comingSoon && <Pill tone="warn">Coming soon</Pill>}
+          {p.retired && <Pill tone="muted">Retired</Pill>}
+          {p.added && <Pill tone="muted">Added by an admin</Pill>}
+        </div>
+        {p.subtitle && <p className="mt-1 text-sm text-muted-foreground">{p.subtitle}</p>}
+        {p.added && (
+          <p className="mt-0.5 text-sm text-muted-foreground">Works like {p.baseName || PLAN_LABEL[p.baseTier || ""] || p.baseTier}.</p>
+        )}
 
-      <div className="mt-3 text-2xl font-semibold tabular-nums">
-        {free ? "Free" : p.amountCents ? money(p.amountCents, p.currency) : "No price"}
-        {!free && p.amountCents ? <span className="text-sm font-normal text-muted-foreground"> / month{indiaOnly ? " + GST" : ""}</span> : null}
-      </div>
-      {!free && p.yearlyAmountCents ? (
-        <div className="text-xs tabular-nums text-muted-foreground" title={p.yearlyStripePriceId || (indiaOnly ? "" : "no yearly Stripe price")}>
-          {money(p.yearlyAmountCents, p.currency)} / year{indiaOnly ? " + GST" : p.yearlyStripePriceId ? "" : " · no Stripe price yet"}
-        </div>
-      ) : null}
-      {indiaOnly && <div className="text-xs text-muted-foreground">Sold in India only{inRow?.razorpayPlanId ? ", through Razorpay" : ""}</div>}
-      {p.listPriceLabel && <div className="text-xs text-muted-foreground">Shown as {p.listPriceLabel}</div>}
-      {!free && !indiaOnly && Object.keys(p.regionalPrices || {}).length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-          {Object.entries(p.regionalPrices || {}).map(([code, r]) => (
-            <span key={code} className="tabular-nums" title={[r.stripePriceId, r.razorpayPlanId, r.yearlyStripePriceId, r.yearlyRazorpayPlanId].filter(Boolean).join(" · ")}>
-              {COUNTRIES.find((c) => c.code === code)?.label || code} {money(r.amountCents, r.currency)}
-              {r.yearlyAmountCents ? ` (${money(r.yearlyAmountCents, r.currency)} / yr)` : ""}
-              {code === "IN" ? " + GST" : ""}
-              {r.razorpayPlanId ? " · Razorpay" : ""}
-              {!r.stripePriceId && !r.razorpayPlanId ? " · not on sale yet" : ""}
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1"><UsersIcon className="h-3.5 w-3.5" /> {num(p.subscribers)} on it now</span>
-        {!free && (p.stripePriceId || !indiaOnly) && <span className="tech max-w-full truncate font-mono" title={p.stripePriceId || ""}>{p.stripePriceId || "no Stripe price"}</span>}
-      </div>
-      {!free && !p.retired && (missing.monthly || missing.yearly) ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" data-razorpay-missing>
-          <span className="text-amber-800 dark:text-amber-300">
-            Needs its Razorpay {missing.monthly && missing.yearly ? "plans" : missing.monthly ? "monthly plan" : "yearly plan"} before India can pay
-          </span>
-          <Btn onClick={onRazorpay}>Make Razorpay plans</Btn>
-        </div>
-      ) : !free && p.active && !p.onSale && !p.comingSoon && !p.retired ? (
-        <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
-          Shown on the website, but nobody can buy it yet. Payments says why.
+        <p className="mt-4 text-4xl font-semibold tracking-[-0.04em] tabular-nums">
+          {free ? "Free" : p.amountCents ? money(p.amountCents, p.currency) : "No price"}
+          {!free && p.amountCents ? <span className="text-base font-normal tracking-normal text-muted-foreground"> a month{indiaOnly ? " + GST" : ""}</span> : null}
         </p>
-      ) : null}
+        {!free && p.yearlyAmountCents ? (
+          <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+            or {money(p.yearlyAmountCents, p.currency)} a year{indiaOnly ? " + GST" : p.yearlyStripePriceId ? "" : ", with no Stripe price yet"}
+          </p>
+        ) : null}
+        {indiaOnly && <p className="mt-1 text-sm text-muted-foreground">Sold in India only{inRow?.razorpayPlanId ? ", through Razorpay" : ""}.</p>}
+        {p.listPriceLabel && <p className="mt-1 text-sm text-muted-foreground">The website shows it as {p.listPriceLabel}.</p>}
 
-      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-3 inline-flex items-center gap-1 self-start text-xs font-medium text-primary hover:underline">
-        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} /> {open ? "Hide limits" : "See limits"}
-      </button>
-      {open && (
-        <div className="mt-2 space-y-3 rounded-lg bg-muted/40 p-3 text-xs">
-          {p.limits.map((g) => (
-            <div key={g.title}>
-              <div className="font-medium">{g.title}</div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
-                {g.items.map((i) => <li key={i}>{i}</li>)}
-              </ul>
-            </div>
-          ))}
+        {!free && !indiaOnly && countries.length > 0 && (
+          <ul className="mt-4 space-y-2">
+            {countries.map(([code, r]) => (
+              <li key={code} className="px-tile flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2.5 text-sm">
+                <span className="font-medium">{COUNTRIES.find((c) => c.code === code)?.label || code}</span>
+                <span className="tabular-nums">
+                  {money(r.amountCents, r.currency)} a month{r.yearlyAmountCents ? `, ${money(r.yearlyAmountCents, r.currency)} a year` : ""}
+                  {code === "IN" ? " + GST" : ""}
+                </span>
+                {!r.stripePriceId && !r.razorpayPlanId && <span className="w-full text-xs text-muted-foreground">Not on sale there yet.</span>}
+                {r.razorpayPlanId && <span className="w-full text-xs text-muted-foreground">Paid through Razorpay.</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <p className="mt-4 flex items-center gap-1.5 text-sm">
+          <UsersIcon className="h-4 w-4 text-primary" aria-hidden /> <b className="font-semibold">{num(p.subscribers)}</b> {p.subscribers === 1 ? "person is" : "people are"} on it now
+        </p>
+        <p className="tech mt-1 break-all font-mono text-xs text-muted-foreground">
+          {[p.planKey, !free && (p.stripePriceId || (!indiaOnly && "no Stripe price")), p.yearlyStripePriceId, ...countries.flatMap(([, r]) => [r.stripePriceId, r.razorpayPlanId, r.yearlyStripePriceId, r.yearlyRazorpayPlanId])].filter(Boolean).join(" · ")}
+        </p>
+
+        {!free && !p.retired && (missing.monthly || missing.yearly) ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-note px-4 py-3 text-sm" data-razorpay-missing>
+            <span className="min-w-0 flex-1 basis-48">
+              India can&apos;t pay yet: it needs its Razorpay {missing.monthly && missing.yearly ? "plans" : missing.monthly ? "monthly plan" : "yearly plan"}.
+            </span>
+            <Btn onClick={onRazorpay}>Make Razorpay plans</Btn>
+          </div>
+        ) : isStuck(p) ? (
+          <p className="mt-4 px-note px-4 py-3 text-sm">
+            It&apos;s on the website, but nobody can buy it yet. Who can pay, under Money, says why.
+          </p>
+        ) : null}
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          {!p.retired && <Btn tone="primary" onClick={onEdit}><Pencil className="h-4 w-4" aria-hidden /> Edit name and prices</Btn>}
+          {!free && (p.exists || p.active) && !(p.comingSoon && !p.active) && !(p.retired && !p.active) && (
+            <Btn tone={p.active ? "danger" : undefined} onClick={onSale}>{p.active ? "Take off sale" : "Put on sale"}</Btn>
+          )}
+          {(p.added || p.retired) && p.deletable && (
+            <Btn tone="danger" onClick={onDelete}><Trash2 className="h-4 w-4" aria-hidden /> Remove</Btn>
+          )}
         </div>
-      )}
+        {(p.added || p.retired) && !p.deletable && p.notDeletableBecause && (
+          <p className="mt-3 text-sm text-muted-foreground">Can&apos;t be removed yet: {p.notDeletableBecause}</p>
+        )}
+        {p.comingSoon && !p.active && (
+          <p className="mt-3 text-sm text-muted-foreground">Coming soon: you can name and price it, or give it to someone, but it can&apos;t go on sale until it opens.</p>
+        )}
+        {p.retired && <p className="mt-3 text-sm text-muted-foreground">Nobody can buy it any more. It stays here while someone is still on it.</p>}
+      </section>
 
-      <div className="mt-auto flex flex-wrap gap-2 pt-4">
-        {!p.retired && <Btn onClick={onEdit}><Pencil className="h-3.5 w-3.5" /> Edit</Btn>}
-        {!free && (p.exists || p.active) && !(p.comingSoon && !p.active) && !(p.retired && !p.active) && (
-          <Btn tone={p.active ? "danger" : "primary"} onClick={onSale}>{p.active ? "Take off sale" : "Put on sale"}</Btn>
+      <Section title="What it includes">
+        {p.limits.length === 0 ? (
+          <Empty>Nothing listed for this plan.</Empty>
+        ) : (
+          <div className="space-y-5 p-4 text-sm sm:p-5">
+            {p.limits.map((g) => (
+              <div key={g.title}>
+                <h3 className="font-semibold">{g.title}</h3>
+                <ul className="mt-2 space-y-1.5 text-muted-foreground">
+                  {g.items.map((i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /> <span className="min-w-0">{i}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         )}
-        {(p.added || p.retired) && p.deletable && (
-          <Btn tone="danger" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" /> Remove</Btn>
-        )}
-      </div>
-      {(p.added || p.retired) && !p.deletable && p.notDeletableBecause && (
-        <p className="mt-2 text-xs text-muted-foreground">Can&apos;t be removed yet: {p.notDeletableBecause}</p>
-      )}
-      {p.comingSoon && !p.active && (
-        <p className="mt-2 text-xs text-muted-foreground">Coming soon: you can name and price it, or give it to someone, but it can't go on sale until it opens.</p>
-      )}
+      </Section>
     </div>
   );
 }
@@ -587,6 +629,12 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
   const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // One part of the form at a time; everything typed is kept, and Save saves all of it.
+  const [part, setPart] = useState("words");
+  const stop = (where: string, message: string) => {
+    setPart(where);
+    setErr(message);
+  };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setF((v) => ({ ...v, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value }));
 
@@ -594,16 +642,16 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
     e.preventDefault();
     const cents = f.price.trim() === "" ? null : Math.round(Number(f.price) * 100);
     if (cents !== null && (!isFinite(cents) || cents < 0)) {
-      setErr("The price should be a number, like 19 or 19.99.");
+      stop("main", "The price should be a number, like 19 or 19.99.");
       return;
     }
     const yearCents = f.yearlyPrice.trim() === "" ? 0 : Math.round(Number(f.yearlyPrice) * 100);
     if (!isFinite(yearCents) || yearCents < 0) {
-      setErr(`The yearly price should be a number, like ${SUGGESTED_YEARLY[plan.planKey]?.US || "490"}.`);
+      stop("main", `The yearly price should be a number, like ${SUGGESTED_YEARLY[plan.planKey]?.US || "490"}.`);
       return;
     }
     if (yearCents === 0 && f.yearlyStripePriceId.trim() !== "") {
-      setErr("A yearly Stripe price needs the yearly amount it charges.");
+      stop("main", "A yearly Stripe price needs the yearly amount it charges.");
       return;
     }
     const countryPrices: Record<string, RegionalPrice> = {};
@@ -613,16 +661,16 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
       if (filled.every((v) => v.trim() === "")) continue; // no price for this country
       const rc = Math.round(Number(r.price) * 100);
       if (r.price.trim() === "" || !isFinite(rc) || rc <= 0) {
-        setErr(`The price for ${c.label} should be a number above zero, like ${SUGGESTED[plan.planKey]?.[c.code] || "1999"}.`);
+        stop(c.code, `The price for ${c.label} should be a number above zero, like ${SUGGESTED[plan.planKey]?.[c.code] || "1999"}.`);
         return;
       }
       const ry = r.yearlyPrice.trim() === "" ? null : Math.round(Number(r.yearlyPrice) * 100);
       if (ry !== null && (!isFinite(ry) || ry <= 0)) {
-        setErr(`The yearly price for ${c.label} should be a number above zero, like ${SUGGESTED_YEARLY[plan.planKey]?.[c.code] || "14990"}.`);
+        stop(c.code, `The yearly price for ${c.label} should be a number above zero, like ${SUGGESTED_YEARLY[plan.planKey]?.[c.code] || "14990"}.`);
         return;
       }
       if (ry === null && (r.yearlyStripePriceId.trim() || r.yearlyRazorpayPlanId.trim())) {
-        setErr(`A yearly price id for ${c.label} needs the yearly amount it charges.`);
+        stop(c.code, `A yearly price id for ${c.label} needs the yearly amount it charges.`);
         return;
       }
       countryPrices[c.code] = {
@@ -662,25 +710,50 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
   };
 
   return (
-    <Dialog title={`Edit ${plan.name || PLAN_LABEL[plan.planKey]}`} onClose={busy ? () => {} : onClose} wide>
-      <form onSubmit={submit} className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-        <Field label="Name"><input className={inputCls} value={f.name} onChange={set("name")} maxLength={60} /></Field>
-        <Field label="Short line under the name"><input className={inputCls} value={f.subtitle} onChange={set("subtitle")} maxLength={120} placeholder="e.g. Solo recruiter" /></Field>
-        <div className="sm:col-span-2">
-          <Field label="Description"><textarea className={`${inputCls} min-h-20`} value={f.description} onChange={set("description")} maxLength={500} /></Field>
-        </div>
+    <Dialog title={`Edit ${nameOf(plan)}`} onClose={busy ? () => {} : onClose} wide>
+      <form onSubmit={submit} className="space-y-4 text-sm">
         {!free && (
-          <>
+          <Choices
+            hideLabel
+            label="Part of the plan"
+            value={part}
+            onChange={setPart}
+            options={[
+              { value: "words", label: "Name and text" },
+              { value: "main", label: "Main price" },
+              ...COUNTRIES.map((c) => ({ value: c.code, label: `Price in ${c.label}` })),
+            ]}
+          />
+        )}
+
+        {(free || part === "words") && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Name"><input className={inputCls} value={f.name} onChange={set("name")} maxLength={60} /></Field>
+            <Field label="Short line under the name"><input className={inputCls} value={f.subtitle} onChange={set("subtitle")} maxLength={120} placeholder="e.g. Solo recruiter" /></Field>
+            <div className="sm:col-span-2">
+              <Field label="Description"><textarea className={`${inputCls} min-h-20`} value={f.description} onChange={set("description")} maxLength={500} /></Field>
+            </div>
+            <Field label="Price shown instead (optional)" hint="Only for the main price. Leave empty to show the price.">
+              <input className={inputCls} value={f.listPriceLabel} onChange={set("listPriceLabel")} maxLength={30} />
+            </Field>
+            <label className="flex items-center gap-2.5 sm:mt-7 sm:self-start">
+              <input type="checkbox" className="h-4 w-4" checked={f.recommended} onChange={set("recommended")} /> Mark as recommended
+            </label>
+          </div>
+        )}
+
+        {!free && part === "main" && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
               label="Price per month"
               hint={`What Stripe charges, e.g. 19 or 19.99.${SUGGESTED[plan.planKey] ? ` Suggested ${SUGGESTED[plan.planKey].US} USD.` : ""}`}
             >
               <div className="flex gap-2">
                 <input className={inputCls} inputMode="decimal" value={f.price} onChange={set("price")} placeholder="19" />
-                <input className={`${inputCls} w-20 uppercase`} value={f.currency} onChange={set("currency")} maxLength={3} aria-label="Currency" />
+                <input className={`${inputCls} !w-20 uppercase`} value={f.currency} onChange={set("currency")} maxLength={3} aria-label="Currency" />
               </div>
             </Field>
-            <Field label="Stripe price id" hint="Starts with price_. Must be monthly and match the price above.">
+            <Field label="Stripe price id" hint="Starts with price_. Must be monthly and match the price.">
               <input className={`${inputCls} font-mono`} value={f.stripePriceId} onChange={set("stripePriceId")} placeholder="price_…" />
             </Field>
             <Field
@@ -692,68 +765,58 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
             <Field label="Stripe yearly price id" hint="Its own price in Stripe: yearly, matching the price per year.">
               <input className={`${inputCls} font-mono`} value={f.yearlyStripePriceId} onChange={set("yearlyStripePriceId")} placeholder="price_…" aria-label="Stripe yearly price id" />
             </Field>
-          </>
+          </div>
         )}
-        {!free && (
-          <fieldset className="min-w-0 space-y-3 rounded-lg border p-3 sm:col-span-2">
-            <legend className="px-1 text-xs font-medium text-muted-foreground">Prices by country (optional)</legend>
-            <Explain title="How country prices work">
-              People who signed up in these countries see and pay this price. Everyone else, and anyone already paying in
-              another currency, pays the main price. Each needs its own monthly Stripe price in that currency - or, for
-              India, a Razorpay plan (UPI AutoPay, cards, netbanking), which is used first when the server has
-              Razorpay keys. Leave a country empty to use the main price there.
-            </Explain>
-            {COUNTRIES.map((c) => (
-              <div key={c.code} className="grid grid-cols-1 gap-2 sm:grid-cols-[8rem_1fr_1fr] sm:items-start">
-                <div className="text-sm font-medium sm:pt-8">{c.label}</div>
+
+        {!free &&
+          COUNTRIES.filter((c) => c.code === part).map((c) => (
+            <div key={c.code} className="space-y-4">
+              <Explain title="How country prices work">
+                People who signed up in {c.label} see and pay this price. Everyone else, and anyone already paying in
+                another currency, pays the main price. It needs its own monthly Stripe price in that currency
+                {c.code === "IN"
+                  ? ", or a Razorpay plan (UPI AutoPay, cards, netbanking), which is used first when the server has Razorpay keys"
+                  : ""}
+                . Leave it empty to use the main price there.
+              </Explain>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Price per month" hint={SUGGESTED[plan.planKey] ? `Suggested ${SUGGESTED[plan.planKey][c.code]} ${c.currency.toUpperCase()}.${COUNTRY_NOTE[plan.planKey]?.[c.code] ? ` ${COUNTRY_NOTE[plan.planKey][c.code]}` : ""}` : undefined}>
                   <div className="flex gap-2">
                     <input className={inputCls} inputMode="decimal" value={regional[c.code].price} onChange={setCountry(c.code, "price")} placeholder={SUGGESTED[plan.planKey]?.[c.code] || ""} aria-label={`Price for ${c.label}`} />
-                    <input className={`${inputCls} w-20 uppercase`} value={regional[c.code].currency} onChange={setCountry(c.code, "currency")} maxLength={3} aria-label={`Currency for ${c.label}`} />
+                    <input className={`${inputCls} !w-20 uppercase`} value={regional[c.code].currency} onChange={setCountry(c.code, "currency")} maxLength={3} aria-label={`Currency for ${c.label}`} />
                   </div>
                 </Field>
-                <div className="min-w-0 space-y-2">
-                  <Field label="Stripe price id" hint={c.code === "IN" ? "Optional when a Razorpay plan is set." : "Monthly, in that currency."}>
-                    <input className={`${inputCls} font-mono`} value={regional[c.code].stripePriceId} onChange={setCountry(c.code, "stripePriceId")} placeholder="price_…" aria-label={`Stripe price for ${c.label}`} />
-                  </Field>
-                  {c.code === "IN" && (
-                    <Field label="Razorpay plan id" hint={`From Razorpay, Subscriptions, Plans: monthly, INR, at the price + ${INDIA_GST}% GST${regional.IN?.price ? ` (₹${(withGst(Math.round(parseFloat(regional.IN.price) * 100) || 0) / 100).toFixed(2)})` : ""}.`}>
-                      <input className={`${inputCls} font-mono`} value={regional[c.code].razorpayPlanId} onChange={setCountry(c.code, "razorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay plan for ${c.label}`} />
-                    </Field>
-                  )}
-                </div>
-                <div className="hidden sm:block" />
                 <Field label="Price per year" hint={SUGGESTED_YEARLY[plan.planKey] ? `Suggested ${SUGGESTED_YEARLY[plan.planKey][c.code]} ${c.currency.toUpperCase()} (2 months free). Empty: not sold yearly here.` : "Empty: not sold yearly here."}>
                   <input className={inputCls} inputMode="decimal" value={regional[c.code].yearlyPrice} onChange={setCountry(c.code, "yearlyPrice")} placeholder={SUGGESTED_YEARLY[plan.planKey]?.[c.code] || ""} aria-label={`Yearly price for ${c.label}`} />
                 </Field>
-                <div className="min-w-0 space-y-2">
-                  <Field label="Stripe yearly price id" hint={c.code === "IN" ? "Optional when a yearly Razorpay plan is set." : "Yearly, in that currency."}>
-                    <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyStripePriceId} onChange={setCountry(c.code, "yearlyStripePriceId")} placeholder="price_…" aria-label={`Stripe yearly price for ${c.label}`} />
-                  </Field>
-                  {c.code === "IN" && (
+                {c.code === "IN" && (
+                  <>
+                    <Field label="Razorpay plan id" hint={`From Razorpay, Subscriptions, Plans: monthly, INR, at the price + ${INDIA_GST}% GST${regional.IN?.price ? ` (₹${(withGst(Math.round(parseFloat(regional.IN.price) * 100) || 0) / 100).toFixed(2)})` : ""}.`}>
+                      <input className={`${inputCls} font-mono`} value={regional[c.code].razorpayPlanId} onChange={setCountry(c.code, "razorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay plan for ${c.label}`} />
+                    </Field>
                     <Field label="Razorpay yearly plan id" hint={`Razorpay, Subscriptions, Plans: yearly, INR, the year's price + ${INDIA_GST}% GST${regional.IN?.yearlyPrice ? ` (₹${(withGst(Math.round(parseFloat(regional.IN.yearlyPrice) * 100) || 0) / 100).toFixed(2)})` : ""}.`}>
                       <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyRazorpayPlanId} onChange={setCountry(c.code, "yearlyRazorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay yearly plan for ${c.label}`} />
                     </Field>
-                  )}
-                </div>
+                  </>
+                )}
+                <Field label="Stripe price id" hint={c.code === "IN" ? "Optional when a Razorpay plan is set." : "Monthly, in that currency."}>
+                  <input className={`${inputCls} font-mono`} value={regional[c.code].stripePriceId} onChange={setCountry(c.code, "stripePriceId")} placeholder="price_…" aria-label={`Stripe price for ${c.label}`} />
+                </Field>
+                <Field label="Stripe yearly price id" hint={c.code === "IN" ? "Optional when a yearly Razorpay plan is set." : "Yearly, in that currency."}>
+                  <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyStripePriceId} onChange={setCountry(c.code, "yearlyStripePriceId")} placeholder="price_…" aria-label={`Stripe yearly price for ${c.label}`} />
+                </Field>
               </div>
-            ))}
-          </fieldset>
-        )}
-        <Field label="Price shown instead (optional)" hint="Only for the main price. Leave empty to show the price.">
-          <input className={inputCls} value={f.listPriceLabel} onChange={set("listPriceLabel")} maxLength={30} />
-        </Field>
-        <label className="flex items-center gap-2 self-end text-xs">
-          <input type="checkbox" checked={f.recommended} onChange={set("recommended")} /> Mark as recommended
-        </label>
+            </div>
+          ))}
+
         {!free && (
-          <label className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-2">
+          <label className="flex items-start gap-2.5 text-xs text-muted-foreground">
             <input type="checkbox" className="mt-0.5" checked={skip} onChange={(e) => setSkip(e.target.checked)} />
             Save without checking the price with Stripe and Razorpay (only if they're down)
           </label>
         )}
-        {err && <div className="sm:col-span-2"><ErrorBox message={err} /></div>}
-        <div className="flex justify-end gap-2 sm:col-span-2">
+        {err && <ErrorBox message={err} />}
+        <div className="flex flex-wrap justify-end gap-2">
           <Btn type="button" onClick={onClose} disabled={busy}>Cancel</Btn>
           <Btn type="submit" tone="primary" busy={busy}>Save</Btn>
         </div>
@@ -765,7 +828,7 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="text-[13px] font-medium text-foreground/85">{label}</span>
       <div className="mt-1">{children}</div>
       {hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}
     </label>

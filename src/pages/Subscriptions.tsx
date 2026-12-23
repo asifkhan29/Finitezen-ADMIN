@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Link } from "react-router-dom";
-import { Pill, SearchInput, Section, Td, Th } from "@/components/admin/primitives";
+import { Link, useNavigate } from "react-router-dom";
+import { Person, Pill, SearchInput, Section } from "@/components/admin/primitives";
 import { adminApi, PLAN_FILTERS, PLAN_LABEL, planCodeOf, planFilterLabel, PlanMovePerson, PlanMoveRecord, SOURCE_LABEL } from "@/components/admin/api/adminApi";
-import { Empty, ErrorBox, fmtDay, fromNow, Loading, PageTitle, PlanPill, Select, SourcePill, useLoad, words } from "@/components/admin/kit";
+import { DataTable, ErrorBox, fmtDay, fromNow, Loading, num, PlanPill, SourcePill, Toolbar, useLoad, words } from "@/components/admin/kit";
+import { Choices } from "@/components/admin/strip";
+
+const PLAN_OPTIONS = [{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: planFilterLabel(k) }))];
+const SOURCE_OPTIONS = [{ value: "All", label: "Any way" }, ...Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label }))];
 
 /** Who is on which plan, where it comes from, and when it ends. Changes are made on the person's page. */
 export function Subscriptions() {
@@ -11,6 +15,7 @@ export function Subscriptions() {
   const [term, setTerm] = useState("");
   const [plan, setPlan] = useState("All");
   const [source, setSource] = useState("All");
+  const navigate = useNavigate();
 
   // Search on the server, a moment after typing stops.
   useEffect(() => {
@@ -23,80 +28,72 @@ export function Subscriptions() {
   const soon = (v?: string | null) => !!v && new Date(v).getTime() - Date.now() < 7 * 86400000 && new Date(v).getTime() > Date.now();
 
   return (
-    <div className="space-y-4">
-      <PageTitle title="Subscriptions" sub={data ? `${data.length} shown · open a person to change their plan` : "Who is on which plan"}>
+    <>
+      <Toolbar>
         <SearchInput value={q} onChange={setQ} placeholder="Name, email or id" />
-        <Select label="Plan" value={plan} onChange={setPlan} options={[{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: planFilterLabel(k) }))]} />
-        <Select
-          label="Where the plan comes from"
-          value={source}
-          onChange={setSource}
-          options={[{ value: "All", label: "Any source" }, ...Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label }))]}
-        />
-      </PageTitle>
+        <Choices label="Plan" value={plan} onChange={setPlan} options={PLAN_OPTIONS} />
+        <Choices label="How they got it" value={source} onChange={setSource} options={SOURCE_OPTIONS} />
+      </Toolbar>
 
       {error && <ErrorBox message={error} onRetry={reload} />}
 
       <PlanMoveReport />
 
-      <Section title="Subscriptions">
-        {loading && !data ? (
-          <Loading label="Loading subscriptions…" />
-        ) : !data || data.length === 0 ? (
-          <Empty>Nothing matches.</Empty>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr>
-                  <Th>Person</Th>
-                  <Th>Plan</Th>
-                  <Th>From</Th>
-                  <Th>Ends</Th>
-                  <Th>Status</Th>
-                  <Th className="text-right"> </Th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {data.map((s) => (
-                  <tr key={s.userId} className="transition-colors hover:bg-muted/30">
-                    <Td>
-                      <Link to={`/users/${s.userId}`} className="font-medium hover:underline">{s.name || s.email}</Link>
-                      <div className="max-w-[240px] truncate text-xs text-muted-foreground" title={s.email}>{s.email}</div>
-                    </Td>
-                    <Td><PlanPill planKey={s.planKey} name={s.planName} /></Td>
-                    <Td>
-                      <SourcePill source={s.source} />
-                      {s.source === "ADMIN_GRANT" && s.adminGrantNote && <div className="mt-1 max-w-[180px] truncate text-xs text-muted-foreground" title={s.adminGrantNote}>{s.adminGrantNote}</div>}
-                    </Td>
-                    <Td className="whitespace-nowrap">
-                      {s.endsAt ? (
-                        <>
-                          <div className={soon(s.endsAt) ? "font-medium text-amber-700 dark:text-amber-400" : ""}>{fmtDay(s.endsAt)}</div>
-                          <div className="text-xs text-muted-foreground">{fromNow(s.endsAt)}</div>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground">No end</span>
-                      )}
-                    </Td>
-                    <Td>
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="text-xs">{words(s.status)}</span>
-                        {s.cancelAtPeriodEnd && <Pill tone="warn">Cancels at period end</Pill>}
-                        {!s.entitled && planCodeOf(s.planKey) !== "FREE" && <Pill tone="bad">Not active</Pill>}
-                      </div>
-                    </Td>
-                    <Td className="text-right">
-                      <Link to={`/users/${s.userId}`} className="text-xs font-medium text-primary hover:underline">Manage</Link>
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
-    </div>
+      {loading && !data ? (
+        <Loading label="Loading plans…" />
+      ) : data ? (
+        <Section title={`${num(data.length)} ${data.length === 1 ? "person" : "people"}`}>
+          <DataTable
+            rows={data}
+            keyOf={(s) => s.userId}
+            onOpen={(s) => navigate(`/users/${s.userId}`)}
+            empty="No one matches. Try another choice, or clear the search."
+            what="people"
+            cols={[
+              {
+                label: "Person",
+                lead: true,
+                cell: (s) => (
+                  <Link to={`/users/${s.userId}`} className="block hover:underline"><Person name={s.name} email={s.email} /></Link>
+                ),
+              },
+              { label: "Plan", cell: (s) => <PlanPill planKey={s.planKey} name={s.planName} /> },
+              {
+                label: "How they got it",
+                cell: (s) => (
+                  <>
+                    <SourcePill source={s.source} />
+                    {s.source === "ADMIN_GRANT" && s.adminGrantNote && <div className="mt-1 max-w-[14rem] text-xs text-muted-foreground">{s.adminGrantNote}</div>}
+                  </>
+                ),
+              },
+              {
+                label: "Ends",
+                cell: (s) =>
+                  s.endsAt ? (
+                    <>
+                      <div className={soon(s.endsAt) ? "font-semibold text-amber-700 dark:text-amber-400" : ""}>{fmtDay(s.endsAt)}</div>
+                      <div className="text-xs text-muted-foreground">{fromNow(s.endsAt)}</div>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">No end</span>
+                  ),
+              },
+              {
+                label: "Status",
+                cell: (s) => (
+                  <div className="flex flex-col items-end gap-1 md:items-start">
+                    <span>{words(s.status)}</span>
+                    {s.cancelAtPeriodEnd && <Pill tone="warn">Stops at the end date</Pill>}
+                    {!s.entitled && planCodeOf(s.planKey) !== "FREE" && <Pill tone="bad">Not active</Pill>}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </Section>
+      ) : null}
+    </>
   );
 }
 
@@ -122,16 +119,16 @@ function PlanMoveReport() {
   const quiet = done && payers.length === 0 && problems.length === 0;
 
   return (
-    <div className={quiet ? "tech block" : ""}>
+    <div className={quiet ? "tech" : ""}>
     <Section
       title="Plan move, December 2026"
       action={
-        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
           <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} /> {open ? "Hide" : "Details"}
         </button>
       }
     >
-      <div className="space-y-3 p-4 text-sm">
+      <div className="space-y-3 p-4 text-sm sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={done ? "ok" : "warn"}>{done ? "Done" : words(data.status)}</Pill>
           <span className="text-muted-foreground">
@@ -143,7 +140,7 @@ function PlanMoveReport() {
           {from.length > 0 && <span className="text-muted-foreground"> ({from.join(", ")})</span>}, {kept.length} kept on Starter (TalentVision).
         </p>
         {payers.length > 0 && (
-          <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+          <p className="px-note px-4 py-3 text-[13px]">
             {payers.length} {payers.length === 1 ? "person pays" : "people pay"} through Stripe and {payers.length === 1 ? "is" : "are"} still billed. Their next renewal puts the plan they pay for back: cancel each one in Stripe, or open them here and choose Cancel at period end.
           </p>
         )}
@@ -178,10 +175,10 @@ function People({ title, people, show }: { title: string; people: PlanMovePerson
   return (
     <div>
       <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-      <ul className="mt-1 divide-y rounded-lg border text-xs">
+      <ul className="mt-1 divide-y rounded-2xl border text-xs">
         {people.map((p) => (
           <li key={p.userId} className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <Link to={`/users/${p.userId}`} className="min-w-0 truncate font-medium hover:underline" title={p.email || p.userId}>
+            <Link to={`/users/${p.userId}`} className="min-w-0 break-all font-medium hover:underline" title={p.email || p.userId}>
               {p.email || p.userId}
             </Link>
             <span className="text-muted-foreground sm:text-right">

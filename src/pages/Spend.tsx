@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Section, Stat, Td, Th } from "@/components/admin/primitives";
-import { Tabs, useTab } from "@/components/admin/guide";
-import { adminApi, type SpendDayLine, type SpendService, type SpendUser, type SpendView } from "@/components/admin/api/adminApi";
-import { DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, PageTitle, Select, useLoad } from "@/components/admin/kit";
+import { type SpendDayLine, type SpendService, type SpendUser, type SpendView } from "@/components/admin/api/adminApi";
+import { type Col, DataTable, DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, Toolbar } from "@/components/admin/kit";
+import { Choices } from "@/components/admin/strip";
 
-/* SPEND: what the app costs to run - AI tokens, searches, interview voice
-   and mailboxes - counted as it runs, at the prices at the foot of the page.
-   Estimates: the providers' invoices are the bill. */
+/* WHAT IT COSTS US: AI tokens, searches, interview voice and mailboxes,
+   counted as the app runs, at the prices under "Prices we pay". Estimates: the
+   providers' invoices are the bill. Four parts of the Money page (Money.tsx),
+   which loads the report once and hands it to each. */
 
 // ── numbers ────────────────────────────────────────────────────────────
 
@@ -66,7 +67,7 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
 
   return (
     <div className="space-y-3">
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Legend">
+      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Legend">
         {SERIES.map((s, i) => (
           <li key={s.key} className="inline-flex items-center gap-1.5">
             <Swatch color={s.color} />
@@ -84,14 +85,14 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
             <span className="tabular-nums">{usd(max)}</span>
             <span className="h-px flex-1 border-t border-dashed border-border" />
           </div>
-          <div className="relative flex h-36 items-end gap-[2px] border-b border-border" onMouseLeave={() => setHover(null)}>
+          <div className="relative flex h-48 items-end gap-[2px] border-b border-border" onMouseLeave={() => setHover(null)}>
             {days.map((d, i) => {
               const parts = SERIES.map((s) => ({ ...s, v: d[s.key] })).filter((p) => p.v > 0);
               return (
                 <button
                   key={d.day}
                   type="button"
-                  className="group flex h-full min-w-0 flex-1 cursor-default flex-col-reverse gap-[2px] rounded-t-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex h-full min-w-0 flex-1 cursor-default flex-col-reverse items-center gap-[2px] rounded-t-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={`${fmtDay(d.day)}: ${usd(d.totalUsd)} - AI ${usd(d.aiUsd)}, search ${usd(d.searchUsd)}, voice ${usd(d.voiceUsd)}`}
                   onMouseEnter={() => setHover(i)}
                   onFocus={() => setHover(i)}
@@ -100,7 +101,7 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
                   {parts.map((p, j) => (
                     <span
                       key={p.key}
-                      className={`block w-full shrink-0 ${j === parts.length - 1 ? "rounded-t-[4px]" : ""} ${hover != null && hover !== i ? "opacity-60" : ""}`}
+                      className={`block w-full max-w-6 shrink-0 ${j === parts.length - 1 ? "rounded-t-[4px]" : ""} ${hover != null && hover !== i ? "opacity-60" : ""}`}
                       style={{ height: `max(2px, calc(${(p.v / max) * 100}% - ${2 * (parts.length - 1) / parts.length}px))`, background: p.color }}
                     />
                   ))}
@@ -116,7 +117,7 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
           {h && hover != null && (
             <div
               role="tooltip"
-              className="pointer-events-none absolute top-0 z-10 w-48 rounded-lg border bg-popover p-2.5 text-xs text-popover-foreground shadow-lg"
+              className="pointer-events-none absolute top-0 z-10 w-48 rounded-2xl border bg-popover p-3 text-xs text-popover-foreground shadow-lg"
               style={hover < days.length / 2
                 ? { left: `calc(${((hover + 1) / days.length) * 100}% + 6px)` }
                 : { right: `calc(${((days.length - hover) / days.length) * 100}% + 6px)` }}
@@ -140,7 +141,7 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
 
       <details className="text-xs">
         <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Show as a table</summary>
-        <div className="mt-2 max-h-72 overflow-auto rounded-md border">
+        <div className="mt-2 max-h-72 overflow-auto rounded-xl border">
           <table className="w-full">
             <thead className="sticky top-0 bg-muted text-muted-foreground">
               <tr><Th>Day</Th><Th className="text-right">AI</Th><Th className="text-right">Search</Th><Th className="text-right">Voice</Th><Th className="text-right">Total</Th></tr>
@@ -163,211 +164,238 @@ function DayChart({ days }: { days: SpendDayLine[] }) {
   );
 }
 
-// ── by service ─────────────────────────────────────────────────────────
+// ── the four parts ─────────────────────────────────────────────────────
+
+export type SpendProps = {
+  days: string;
+  setDays: (d: string) => void;
+  data: SpendView | null;
+  error: string | null;
+  loading: boolean;
+  reload: () => void;
+};
+
+/** The period on top, then the part, or that it is loading or couldn't be loaded. */
+function Report({ days, setDays, data, error, loading, reload, more, children }: SpendProps & { more?: React.ReactNode; children: (d: SpendView) => React.ReactNode }) {
+  return (
+    <>
+      <Toolbar>
+        <Choices label="Show" value={days} onChange={setDays} options={DAYS_OPTIONS} />
+        {more}
+      </Toolbar>
+      {error && <ErrorBox message={`Couldn't load our costs. ${error}`} onRetry={reload} />}
+      {!data ? (
+        loading && <Loading label="Loading our costs…" />
+      ) : (
+        <div className={`space-y-4 transition-opacity ${loading ? "opacity-50" : ""}`} aria-busy={loading}>
+          {data.since == null ? (
+            <p className="px-tile px-4 py-3 text-sm text-muted-foreground">
+              Nothing has been counted yet. Costs are counted from the moment this version runs, and show here within a minute.
+            </p>
+          ) : data.since > data.from ? (
+            <p className="px-1 text-xs text-muted-foreground">Counting started on {fmtDay(data.since)}; days before then show nothing.</p>
+          ) : null}
+          {children(data)}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What it costs to run the app: three totals, and either the days or the services. */
+export function Costs(props: SpendProps) {
+  const [view, setView] = useState("days");
+  return (
+    <Report
+      {...props}
+      more={
+        <Choices
+          label="See"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "days", label: "Day by day" },
+            { value: "services", label: "What it goes on" },
+          ]}
+        />
+      }
+    >
+      {(data) => (
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+            <Stat label={`Last ${data.days} days`} value={usd(data.totals.totalUsd)} sub="AI, searches and interview voice" />
+            <Stat label="This month so far" value={usd(data.thisMonthUsd)} sub={`About ${usd(data.monthEstimateUsd)} by the end of it, with mailboxes`} />
+            <Stat label="Mailboxes, each month" value={usd(data.nylas.monthUsd)} sub={`${num(data.nylas.mailboxes)} ${data.nylas.mailboxes === 1 ? "mailbox" : "mailboxes"} connected`} />
+          </div>
+          {view === "days" ? (
+            <Section title="What each day cost">
+              <div className="p-4 sm:p-5"><DayChart days={data.byDay} /></div>
+            </Section>
+          ) : (
+            <Section title="What it goes on"><Services services={data.services} /></Section>
+          )}
+        </>
+      )}
+    </Report>
+  );
+}
 
 function Services({ services }: { services: SpendService[] }) {
   if (services.length === 0) return <Empty>Nothing used in this period.</Empty>;
   const max = Math.max(...services.map((s) => s.costUsd), 0);
   return (
-    <ul className="space-y-3 p-4">
+    <ul className="space-y-4 p-4 sm:p-5">
       {services.map((s) => (
-        <li key={`${s.service}-${s.unit ?? ""}`} className="space-y-1 text-xs">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="font-medium">{s.label}</span>
-            <span className="tabular-nums font-medium">{usd(s.costUsd)}</span>
+        <li key={`${s.service}-${s.unit ?? ""}`} className="text-sm">
+          <div className="flex items-baseline justify-between gap-3">
+            <span><span className="font-semibold">{s.label}</span> <span className="text-xs text-muted-foreground">{used(s)}</span></span>
+            <span className="font-semibold tabular-nums">{usd(s.costUsd)}</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${max > 0 ? Math.max(1, (s.costUsd / max) * 100) : 0}%` }} />
-          </div>
-          <div className="text-xs text-muted-foreground">{used(s)}</div>
+          <span className="px-meter mt-1.5"><span style={{ width: `${max > 0 ? Math.max(1, (s.costUsd / max) * 100) : 0}%` }} /></span>
         </li>
       ))}
     </ul>
   );
 }
 
-// ── accounts ───────────────────────────────────────────────────────────
-
-function AccountRow({ u }: { u: SpendUser }) {
+/** What the AI was asked to do, and what each kind costs. */
+export function AiCosts(props: SpendProps) {
   return (
-    <tr className="hover:bg-muted/30">
-      <Td>
+    <Report {...props}>
+      {(data) => (
+        <Section title="What the AI was used for">
+          <DataTable
+            rows={data.aiByPurpose.map((a) => {
+              const [tier, ...rest] = a.item.split(" | ");
+              return { ...a, tier, prompt: rest.join(" | ") };
+            })}
+            keyOf={(a) => a.item}
+            empty="The AI wasn't used in this period."
+            what="uses"
+            cols={[
+              {
+                label: "What for",
+                lead: true,
+                cell: (a) => (
+                  <>
+                    <div className="break-words font-semibold" title={a.item}>{a.prompt || a.tier}</div>
+                    {a.prompt && <div className="text-xs text-muted-foreground">{a.tier}</div>}
+                  </>
+                ),
+              },
+              { label: "Times", right: true, cell: (a) => num(a.calls) },
+              { label: "Tokens in", right: true, tech: true, cell: (a) => compact(a.inTokens) },
+              { label: "Tokens out", right: true, tech: true, cell: (a) => compact(a.outTokens) },
+              { label: "Each time", right: true, cell: (a) => usd(a.calls ? a.costUsd / a.calls : 0) },
+              { label: "In all", right: true, cell: (a) => <span className="font-semibold">{usd(a.costUsd)}</span> },
+            ]}
+          />
+        </Section>
+      )}
+    </Report>
+  );
+}
+
+const none = <span className="text-muted-foreground">—</span>;
+
+const COST_COLS: Col<SpendUser>[] = [
+  {
+    label: "Person",
+    lead: true,
+    cell: (u) => (
+      <>
         {u.userId ? (
-          <Link to={`/users/${u.userId}`} className="block max-w-[220px] truncate font-medium hover:underline" title={u.email ?? u.userId}>
-            {u.email ?? u.username ?? u.userId}
-          </Link>
+          <Link to={`/users/${u.userId}`} className="break-words font-semibold hover:underline">{u.email ?? u.username ?? u.userId}</Link>
         ) : (
-          <span className="font-medium">No account</span>
+          <span className="font-semibold">No account</span>
         )}
         <div className="text-xs text-muted-foreground">
           {u.userId ? (u.email ? u.plan ?? "" : "Account deleted") : "Background work, sign-in pages"}
         </div>
-      </Td>
-      <Td className="whitespace-nowrap text-right tabular-nums">
+      </>
+    ),
+  },
+  { label: "In all", right: true, cell: (u) => <span className="font-semibold">{usd(u.totalUsd)}</span> },
+  {
+    label: "AI",
+    right: true,
+    cell: (u) => (
+      <>
         {usd(u.aiUsd)}
-        <div className="text-xs text-muted-foreground">{num(u.aiCalls)} AI requests</div>
-      </Td>
-      <Td className="whitespace-nowrap text-right tabular-nums">
-        {u.searches > 0 || u.searchUsd > 0 ? (
-          <>
-            {usd(u.searchUsd)}
-            <div className="text-xs text-muted-foreground">{num(u.searches)} {u.searches === 1 ? "search" : "searches"}</div>
-          </>
-        ) : <span className="text-muted-foreground">—</span>}
-      </Td>
-      <Td className="whitespace-nowrap text-right tabular-nums">{u.voiceUsd > 0 ? usd(u.voiceUsd) : <span className="text-muted-foreground">—</span>}</Td>
-      <Td className="whitespace-nowrap text-right tabular-nums">
-        {u.mailboxes > 0 ? (
-          <>
-            {usd(u.nylasUsdMonth)}
-            <div className="text-xs text-muted-foreground">{u.mailboxes} {u.mailboxes === 1 ? "mailbox" : "mailboxes"}</div>
-          </>
-        ) : <span className="text-muted-foreground">—</span>}
-      </Td>
-      <Td className="whitespace-nowrap text-right font-semibold tabular-nums">{usd(u.totalUsd)}</Td>
-    </tr>
+        <div className="text-xs text-muted-foreground">{num(u.aiCalls)} requests</div>
+      </>
+    ),
+  },
+  {
+    label: "Searches",
+    right: true,
+    cell: (u) =>
+      u.searches > 0 || u.searchUsd > 0 ? (
+        <>
+          {usd(u.searchUsd)}
+          <div className="text-xs text-muted-foreground">{num(u.searches)} {u.searches === 1 ? "search" : "searches"}</div>
+        </>
+      ) : none,
+  },
+  { label: "Interview voice", right: true, cell: (u) => (u.voiceUsd > 0 ? usd(u.voiceUsd) : none) },
+  {
+    label: "Mailboxes, a month",
+    right: true,
+    cell: (u) =>
+      u.mailboxes > 0 ? (
+        <>
+          {usd(u.nylasUsdMonth)}
+          <div className="text-xs text-muted-foreground">{u.mailboxes} {u.mailboxes === 1 ? "mailbox" : "mailboxes"}</div>
+        </>
+      ) : none,
+  },
+];
+
+/** Which accounts cost the most, the costliest first. */
+export function CostsPerPerson(props: SpendProps) {
+  return (
+    <Report {...props}>
+      {(data) => (
+        <Section title="Who costs us the most" sub={data.accounts > data.byUser.length ? `The costliest ${data.byUser.length} of ${num(data.accounts)} accounts.` : undefined}>
+          <DataTable
+            rows={data.noAccount.totalUsd > 0 ? [...data.byUser, data.noAccount] : data.byUser}
+            keyOf={(u, i) => u.userId || `none-${i}`}
+            empty="Nothing spent in this period."
+            what="accounts"
+            cols={COST_COLS}
+          />
+        </Section>
+      )}
+    </Report>
   );
 }
 
-// ── the page ───────────────────────────────────────────────────────────
-
-function Body({ data }: { data: SpendView }) {
-  const t = data.totals;
-  const p = data.prices;
-  const lateStart = data.since != null && data.since > data.from;
-  const showNoAccount = data.noAccount.totalUsd > 0;
-  const [tab, setTab] = useTab(["overview", "ai", "accounts", "prices"]);
-
+/** The prices every estimate above is worked out with. */
+export function PricesWePay(props: SpendProps) {
+  const p = props.data?.prices;
+  if (props.error && !p) return <ErrorBox message={`Couldn't load the prices. ${props.error}`} onRetry={props.reload} />;
+  if (!p) return <Loading label="Loading the prices…" />;
+  const lines: { what: string; price: string; setting: string }[] = [
+    { what: "AI, reading", price: `${usd(p.aiInPerMillion)} per million tokens`, setting: "ai.pricing.*" },
+    { what: "AI, writing", price: `${usd(p.aiOutPerMillion)} per million tokens`, setting: "ai.pricing.*" },
+    { what: "Reading CVs for search (embeddings)", price: `${usd(p.embeddingPerMillionTokens)} per million tokens`, setting: "SPEND_EMBEDDING_PER_MILLION_TOKENS" },
+    { what: "Google search (Serper)", price: `${usd(p.serperPerSearch)} a search`, setting: "SPEND_SERPER_PER_SEARCH" },
+    { what: "Web search (Exa)", price: "What Exa reports for each search", setting: "" },
+    { what: "Listening in interviews", price: `${usd(p.deepgramSttPerMinute)} a minute`, setting: "SPEND_DEEPGRAM_STT_PER_MINUTE" },
+    { what: "The interviewer's voice", price: `${usd(p.deepgramTtsPerThousandChars)} per 1,000 characters`, setting: "SPEND_DEEPGRAM_TTS_PER_THOUSAND_CHARS" },
+    { what: "Connected mailbox (Nylas)", price: `${usd(p.nylasPerMailboxMonth)} a month`, setting: "SPEND_NYLAS_PER_MAILBOX" },
+  ];
   return (
-    <>
-      {data.since == null ? (
-        <p className="rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-          Nothing has been counted yet. Spend is counted from the moment this version runs - every AI call, search and
-          interview - and shows here within a minute.
-        </p>
-      ) : lateStart ? (
-        <p className="text-xs text-muted-foreground">Counting started on {fmtDay(data.since)}; days before then show nothing.</p>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Stat tone="brand" label={`Spent in the last ${data.days} ${data.days === 1 ? "day" : "days"}`} value={usd(t.totalUsd)} sub="AI, search and interview voice" />
-        <Stat label="This month so far" value={usd(data.thisMonthUsd)} sub={`About ${usd(data.monthEstimateUsd)} by the end of the month, mailboxes included`} />
-        <Stat label="Mailboxes, each month" value={usd(data.nylas.monthUsd)} sub={`${num(data.nylas.mailboxes)} ${data.nylas.mailboxes === 1 ? "mailbox" : "mailboxes"} connected`} />
-      </div>
-
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "overview", label: "Day by day" },
-          { id: "ai", label: "What the AI was used for" },
-          { id: "accounts", label: "Who spent the most" },
-          { id: "prices", label: "Prices used" },
+    <Section title="Prices we pay" sub="Every cost here is an estimate at these prices. The providers' invoices are the real bill.">
+      <DataTable
+        rows={lines}
+        keyOf={(l) => l.what}
+        cols={[
+          { label: "What", lead: true, cell: (l) => <span className="font-semibold">{l.what}</span> },
+          { label: "Price", cell: (l) => l.price },
+          { label: "Set by", tech: true, cell: (l) => <code className="break-words text-xs">{l.setting || "—"}</code> },
         ]}
       />
-
-      {tab === "overview" && (
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <Section title="Spend per day">
-            <div className="p-4"><DayChart days={data.byDay} /></div>
-          </Section>
-        </div>
-        <Section title="By service">
-          <Services services={data.services} />
-        </Section>
-      </div>
-      )}
-
-      {tab === "ai" && (
-      <Section title="AI by what it was for">
-        {data.aiByPurpose.length === 0 ? (
-          <Empty>No AI calls in this period.</Empty>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr><Th>What it was asked</Th><Th className="text-right">Times</Th><Th className="tech text-right">Tokens in</Th><Th className="tech text-right">Tokens out</Th><Th className="text-right">Per call</Th><Th className="text-right">Cost</Th></tr>
-              </thead>
-              <tbody className="divide-y">
-                {data.aiByPurpose.map((a) => {
-                  const [tier, ...rest] = a.item.split(" | ");
-                  const prompt = rest.join(" | ");
-                  return (
-                    <tr key={a.item} className="hover:bg-muted/30">
-                      <Td>
-                        <div className="max-w-[420px] truncate" title={a.item}>{prompt || tier}</div>
-                        {prompt && <div className="text-xs text-muted-foreground">{tier}</div>}
-                      </Td>
-                      <Td className="text-right tabular-nums">{num(a.calls)}</Td>
-                      <Td className="tech text-right tabular-nums">{compact(a.inTokens)}</Td>
-                      <Td className="tech text-right tabular-nums">{compact(a.outTokens)}</Td>
-                      <Td className="text-right tabular-nums text-muted-foreground">{usd(a.calls ? a.costUsd / a.calls : 0)}</Td>
-                      <Td className="text-right font-medium tabular-nums">{usd(a.costUsd)}</Td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
-      )}
-
-      {tab === "accounts" && (
-      <Section title={data.accounts > data.byUser.length ? `Accounts (costliest ${data.byUser.length} of ${num(data.accounts)})` : "Accounts"}>
-        {data.byUser.length === 0 && !showNoAccount ? (
-          <Empty>No spend in this period.</Empty>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-                <tr><Th>Account</Th><Th className="text-right">AI</Th><Th className="text-right">Search</Th><Th className="text-right">Voice</Th><Th className="text-right">Nylas a month</Th><Th className="text-right">Total</Th></tr>
-              </thead>
-              <tbody className="divide-y">
-                {data.byUser.map((u) => <AccountRow key={u.userId} u={u} />)}
-                {showNoAccount && <AccountRow u={data.noAccount} />}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
-      )}
-
-      {tab === "prices" && (
-      <Section title="Prices used">
-        <div className="space-y-2 p-4 text-xs text-muted-foreground">
-          <p>
-            Every figure here is an estimate at these prices, counted as the app runs; the providers' invoices are the bill.
-            Exa's cost is the one Exa reports for each search. Nylas is counted per mailbox connected now, a month each.
-          </p>
-          <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-            <li>AI: {usd(p.aiInPerMillion)} in, {usd(p.aiOutPerMillion)} out per million tokens <code className="tech text-xs">ai.pricing.*</code></li>
-            <li>Embeddings: {usd(p.embeddingPerMillionTokens)} per million tokens <code className="tech text-xs">SPEND_EMBEDDING_PER_MILLION_TOKENS</code></li>
-            <li>Google search (Serper): {usd(p.serperPerSearch)} a search <code className="tech text-xs">SPEND_SERPER_PER_SEARCH</code></li>
-            <li>Interview listening: {usd(p.deepgramSttPerMinute)} a minute <code className="tech text-xs">SPEND_DEEPGRAM_STT_PER_MINUTE</code></li>
-            <li>Interviewer voice: {usd(p.deepgramTtsPerThousandChars)} per 1,000 characters <code className="tech text-xs">SPEND_DEEPGRAM_TTS_PER_THOUSAND_CHARS</code></li>
-            <li>Nylas: {usd(p.nylasPerMailboxMonth)} a mailbox a month <code className="tech text-xs">SPEND_NYLAS_PER_MAILBOX</code></li>
-          </ul>
-        </div>
-      </Section>
-      )}
-    </>
-  );
-}
-
-export function Spend() {
-  const [days, setDays] = useState("30");
-  const { data, error, loading, reload } = useLoad(() => adminApi.spend(Number(days)), [days]);
-
-  return (
-    <div className="space-y-4">
-      <PageTitle title="Spend" >
-        <Select label="Period" value={days} onChange={setDays} options={DAYS_OPTIONS} />
-      </PageTitle>
-
-      {error && <ErrorBox message={`Couldn't load spend. ${error}`} onRetry={reload} />}
-      {loading && !data ? <Loading label="Loading spend…" /> : data ? <Body data={data} /> : null}
-    </div>
+    </Section>
   );
 }

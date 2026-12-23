@@ -1,7 +1,7 @@
-import { Explain, Tabs, useTab, type TabDef } from "@/components/admin/guide";
-import { Fragment, useMemo, useState } from "react";
-import { AlertTriangle, ChevronDown, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { Pill, Section, Td, Th } from "@/components/admin/primitives";
+import { Explain } from "@/components/admin/guide";
+import { useMemo, useState } from "react";
+import { CircleCheck, Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Pill, Section } from "@/components/admin/primitives";
 import {
   adminCreditsApi,
   fmtCredits,
@@ -14,9 +14,15 @@ import {
   type PlanCredits,
 } from "@/components/admin/api/adminCreditsApi";
 import { PLAN_LABEL } from "@/components/admin/api/adminApi";
-import { Btn, Confirm, countryName, Dialog, ErrorBox, fmtDate, inputCls, Loading, PageTitle, useLoad, useToast } from "@/components/admin/kit";
+import { Btn, Confirm, countryName, DataTable, Dialog, ErrorBox, fmtDate, inputCls, Loading, useLoad, useToast } from "@/components/admin/kit";
+import { Switch } from "@/components/ui/switch";
+import { Page } from "@/components/admin/page";
+import { PAGES } from "@/components/admin/pages";
+import { Choices } from "@/components/admin/strip";
+import { Referrals } from "./Referrals";
 
-/* CREDITS: the whole price list in one place.
+/* CREDITS: the whole price list in one place, one part at a time. The profit
+   check comes first, because it says whether anything loses money.
 
    Settings      credits on or off, Free's monthly credits, the profile bonus,
                  mailbox warning and grace days, the "running low" line, how
@@ -30,6 +36,8 @@ import { Btn, Confirm, countryName, Dialog, ErrorBox, fmtDate, inputCls, Loading
    Packs         top-ups: add, change, take off sale, delete. Their price is
                  credits x the top-up rate, plus GST, paid as a one-time
                  Razorpay order, so no Razorpay plan or price id is needed
+   Refer and earn   credits for inviting friends, and accounts held back
+                 (Referrals.tsx)
 
    Plans and top-ups are sold in India only for now; other countries see
    "coming soon" and can still use the free trial.
@@ -89,69 +97,35 @@ function useGuardedSave(onSaved: (o: CreditsOverview) => void) {
 export function Credits() {
   const { data, error, loading, reload, setData } = useLoad(() => adminCreditsApi.overview(), []);
   const guarded = useGuardedSave((o) => setData(o));
-
-  if (loading && !data) return <Loading />;
-  if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return null;
+  const losses = data?.economics.losses.length ?? 0;
+  const part = (show: (o: CreditsOverview) => React.ReactNode) =>
+    data ? (
+      <>
+        {error && <ErrorBox message={error} onRetry={reload} />}
+        {show(data)}
+      </>
+    ) : error ? (
+      <ErrorBox message={error} onRetry={reload} />
+    ) : (
+      loading && <Loading label="Loading credits…" />
+    );
 
   return (
-    <div className="space-y-5">
-      <PageTitle title="Credits">
-        <Btn onClick={reload} busy={loading}>Refresh</Btn>
-      </PageTitle>
-
-      <CreditTabs
-        o={data}
-        profit={
-          <>
-            <Profit o={data} />
-            <div className="tech block">
-              <AiBilling o={data} />
-            </div>
-          </>
-        }
-        prices={<Prices o={data} run={guarded.run} />}
-        plans={<Plans o={data} run={guarded.run} />}
-        packs={<Packs o={data} run={guarded.run} onChanged={setData} />}
-        settings={<Settings s={data.settings} onSaved={() => reload()} />}
+    <>
+      <Page
+        page={PAGES.credits}
+        marks={{ profit: losses ? { n: `${losses} at a loss`, alert: true } : undefined }}
+        show={{
+          profit: part((o) => <Profit o={o} />),
+          prices: part((o) => <Prices o={o} run={guarded.run} />),
+          plans: part((o) => <Plans o={o} run={guarded.run} />),
+          packs: part((o) => <Packs o={o} run={guarded.run} onChanged={setData} />),
+          invites: <Referrals />,
+          settings: part((o) => <Settings s={o.settings} onSaved={() => reload()} />),
+        }}
       />
       {guarded.node}
-    </div>
-  );
-}
-
-/** One part of the page at a time: the profit check first, because it says whether anything loses money. */
-function CreditTabs({
-  o,
-  profit,
-  prices,
-  plans,
-  packs,
-  settings,
-}: {
-  o: CreditsOverview;
-  profit: React.ReactNode;
-  prices: React.ReactNode;
-  plans: React.ReactNode;
-  packs: React.ReactNode;
-  settings: React.ReactNode;
-}) {
-  const losses = o.economics.losses.length;
-  const tabs: TabDef[] = [
-    { id: "profit", label: "Profit check", badge: losses ? `${losses} at a loss` : undefined, alert: losses > 0 },
-    { id: "prices", label: "What features cost" },
-    { id: "plans", label: "Credits in each plan" },
-    { id: "packs", label: "Top-up packs" },
-    { id: "settings", label: "Settings" },
-  ];
-  const [tab, setTab] = useTab(tabs.map((t) => t.id));
-  return (
-    <div className="space-y-4">
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
-      <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="space-y-5">
-        {tab === "profit" ? profit : tab === "prices" ? prices : tab === "plans" ? plans : tab === "packs" ? packs : settings}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -161,89 +135,97 @@ function Profit({ o }: { o: CreditsOverview }) {
   const { floors, losses, margins } = o.economics;
   const warn = margins.filter((m) => m.warn && !m.loss);
   return (
-    <Section
-      title="Profit check"
-      action={losses.length ? <Pill tone="bad">{losses.length} at a loss</Pill> : <Pill tone="ok">Everything makes money</Pill>}
-    >
-      <div className="space-y-3 p-4 text-sm">
-        <div className="grid gap-3 sm:grid-cols-3">
-          {floors.map((f) => (
-            <div key={f.country} className="rounded-lg border p-3">
-              <p className="text-xs text-muted-foreground">Least we earn per credit in {countryName(f.country)}</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums">{usd(f.usdPerCredit)}</p>
-              <p className="text-xs text-muted-foreground">from {f.cheapestFrom}, after card fees</p>
-            </div>
-          ))}
-        </div>
-        {losses.length > 0 && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-red-700 dark:text-red-300">
-            <p className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="h-4 w-4" /> Sold below cost
-            </p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
-              {losses.map((l) => (
-                <li key={l}>{l}</li>
-              ))}
-            </ul>
+    <>
+      {losses.length > 0 ? (
+        <section className="px-note px-note--bad p-4 sm:p-5">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <TriangleAlert className="h-5 w-5" aria-hidden /> Sold for less than it costs us
+          </h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+            {losses.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <section className="px-card flex items-center gap-4 p-4 sm:p-5">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+            <CircleCheck className="h-6 w-6" aria-hidden />
+          </span>
+          <div>
+            <h2 className="text-lg font-semibold">Everything makes money</h2>
+            <p className="text-sm text-muted-foreground">Nothing is sold for less than it costs us.</p>
           </div>
-        )}
-        {warn.length > 0 && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            Only a little profit on: {warn.map((m) => `${featureLabel(o, m.feature)} (${pct(m.margin)})`).join(", ")}.
-          </p>
-        )}
-        <Explain>
-          <p>
-            A credit is worth the least when bought in the cheapest plan or pack per credit in a country. Every price is
-            checked against that, so a feature makes money however its credits were bought.
-          </p>
-        </Explain>
+        </section>
+      )}
+
+      {warn.length > 0 && (
+        <p className="px-note px-4 py-3 text-sm">
+          Only a little profit on {warn.map((m) => `${featureLabel(o, m.feature)} (${pct(m.margin)})`).join(", ")}.
+        </p>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {floors.map((f) => (
+          <div key={f.country} className="px-card p-4 sm:p-5">
+            <p className="text-sm text-muted-foreground">Least we earn per credit in {countryName(f.country)}</p>
+            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em]">{usd(f.usdPerCredit)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">from {f.cheapestFrom}, after card fees</p>
+          </div>
+        ))}
       </div>
-    </Section>
+      <div className="tech">
+        <AiBilling o={o} />
+      </div>
+      <Explain>
+        <p>
+          A credit is worth the least when bought in the cheapest plan or pack per credit in a country. Every price is
+          checked against that, so a feature makes money however its credits were bought.
+        </p>
+      </Explain>
+    </>
   );
 }
 
-// ── how AI work and top-ups are priced ───────────────────────────────────
+// ── how AI work and top-ups are priced (with Technical details on) ───────
 
 function AiBilling({ o }: { o: CreditsOverview }) {
   const ai = o.ai;
   const top = o.topUps;
   if (!ai && !top) return null;
   return (
-    <Section title="How AI work and top-ups are priced">
-      <div className="grid gap-3 p-4 text-sm sm:grid-cols-2">
-        {ai && (
-          <div className="rounded-lg border p-3" data-ai-billing>
-            <p className="text-xs text-muted-foreground">One credit of AI work</p>
-            <p className="mt-1 text-lg font-semibold tabular-nums">{ai.tokensPerCredit.toLocaleString()} tokens</p>
-            <p className="text-xs text-muted-foreground">
-              Output tokens count {ai.outputTokenWeight}x. At worst a credit costs us {usd(ai.worstCostPerCreditUsd)}.
-            </p>
-            <p className="mt-2 text-xs text-muted-foreground">{ai.about}</p>
-          </div>
-        )}
-        {top && (
-          <div className="rounded-lg border p-3" data-top-up-rate>
-            <p className="text-xs text-muted-foreground">One top-up credit in India</p>
-            <p className="mt-1 text-lg font-semibold tabular-nums">₹{(top.paisePerCredit / 100).toFixed(2)}</p>
-            <p className="text-xs text-muted-foreground">Before GST: {top.gstPercent}% is added at checkout.</p>
-            <p className="mt-2 text-xs text-muted-foreground">{top.about}</p>
-          </div>
-        )}
-      </div>
-    </Section>
+    <div className="grid gap-4 text-sm sm:grid-cols-2">
+      {ai && (
+        <div className="px-card p-4 sm:p-5" data-ai-billing>
+          <p className="text-sm text-muted-foreground">One credit of AI work</p>
+          <p className="mt-1 text-2xl font-semibold tracking-[-0.03em]">{ai.tokensPerCredit.toLocaleString()} tokens</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Output tokens count {ai.outputTokenWeight}x. At worst a credit costs us {usd(ai.worstCostPerCreditUsd)}.
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">{ai.about}</p>
+        </div>
+      )}
+      {top && (
+        <div className="px-card p-4 sm:p-5" data-top-up-rate>
+          <p className="text-sm text-muted-foreground">One top-up credit in India</p>
+          <p className="mt-1 text-2xl font-semibold tracking-[-0.03em]">₹{(top.paisePerCredit / 100).toFixed(2)}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Before GST: {top.gstPercent}% is added at checkout.</p>
+          <p className="mt-2 text-xs text-muted-foreground">{top.about}</p>
+        </div>
+      )}
+    </div>
   );
 }
 
 // ── settings ─────────────────────────────────────────────────────────────
 
-const SETTING_FIELDS: { key: keyof CreditSettings; label: string; help: string }[] = [
-  { key: "freeMonthlyCredits", label: "Free credits a month", help: "Every account on Free, each 30 days." },
-  { key: "profileBonusCredits", label: "Profile bonus", help: "Once, for finishing the profile. 0 turns it off." },
-  { key: "profileBonusDays", label: "Bonus lasts (days)", help: "Then what's left of it expires." },
-  { key: "mailboxWarnDays", label: "Mailbox warning (days)", help: "How long before a paid mailbox renews we warn there aren't enough credits." },
-  { key: "mailboxGraceDays", label: "Mailbox grace (days)", help: "After the renewal date, before it's paused and deleted at Nylas." },
-  { key: "lowBalanceCredits", label: "Running low at", help: "Credits left when we email (a tenth of the plan's at most)." },
+const SETTING_FIELDS: { key: keyof CreditSettings; group: "free" | "mailbox"; label: string; help: string }[] = [
+  { key: "freeMonthlyCredits", group: "free", label: "Free credits a month", help: "Every account on Free, each 30 days." },
+  { key: "profileBonusCredits", group: "free", label: "Profile bonus", help: "Once, for finishing the profile. 0 turns it off." },
+  { key: "profileBonusDays", group: "free", label: "Bonus lasts (days)", help: "Then what's left of it expires." },
+  { key: "mailboxWarnDays", group: "mailbox", label: "Mailbox warning (days)", help: "How long before a paid mailbox renews we warn there aren't enough credits." },
+  { key: "mailboxGraceDays", group: "mailbox", label: "Mailbox grace (days)", help: "After the renewal date, before it's paused and deleted at Nylas." },
+  { key: "lowBalanceCredits", group: "mailbox", label: "Running low at", help: "Credits left when we email (a tenth of the plan's at most)." },
 ];
 
 /** AI billing and the top-up rate: each with the limits the server checks. */
@@ -290,8 +272,10 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
   const [err, setErr] = useState<string | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
   const [loss, setLoss] = useState<string | null>(null);
+  const [see, setSee] = useState("free");
   const toast = useToast();
   const dirty = JSON.stringify(form) !== JSON.stringify(s);
+  const changedIn = (keys: string[]) => keys.some((k) => form[k as keyof CreditSettings] !== s[k as keyof CreditSettings]);
 
   const save = async (allowLoss = false) => {
     setBusy(true);
@@ -310,82 +294,84 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
   };
 
   return (
-    <Section
-      title="Settings"
-      action={
-        <span className="text-xs text-muted-foreground">
-          {s.updatedAt ? `Changed ${fmtDate(s.updatedAt)}${s.updatedBy ? ` by ${s.updatedBy}` : ""}` : "Defaults"}
-        </span>
-      }
-    >
-      <div className="space-y-4 p-4">
-        <label className="flex items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={form.enabled}
-            onChange={(e) => (e.target.checked ? setForm({ ...form, enabled: true }) : setConfirmOff(true))}
-          />
-          <span>
-            <b>Credits are {form.enabled ? "on" : "off"}.</b>{" "}
-            <span className="text-muted-foreground">Off: plans go back to their daily and monthly limits.</span>
-          </span>
-        </label>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {SETTING_FIELDS.map((f) => (
-            <label key={f.key} className="space-y-1 text-sm">
-              <span className="font-medium">{f.label}</span>
-              <input
-                className={inputCls}
-                type="number"
-                min={0}
-                value={Number(form[f.key] ?? 0)}
-                onChange={(e) => setForm({ ...form, [f.key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-              />
-              <span className="block text-xs text-muted-foreground">{f.help}</span>
-            </label>
-          ))}
+    <>
+      <div className="px-card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div className="min-w-0 flex-1 basis-60">
+          <label htmlFor="credits-on" className="text-base font-semibold">Credits are {form.enabled ? "on" : "off"}</label>
+          <p className="text-sm text-muted-foreground">
+            {form.enabled ? "Turned off, plans go back to their daily and monthly limits." : "Plans use their daily and monthly limits."}
+            {form.enabled !== s.enabled && <b className="font-semibold text-foreground"> Not saved yet.</b>}
+          </p>
         </div>
-        <details className="group border-t pt-4" data-advanced-rates>
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
-            Advanced: AI billing and top-up price
-          </summary>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {RATE_FIELDS.map((f) => {
-            const raw = Number(form[f.key] ?? 0);
-            const shown = f.rupees ? raw / 100 : raw;
-            return (
-              <label key={f.key} className="space-y-1 text-sm">
-                <span className="font-medium">{f.label}</span>
-                <input
-                  className={inputCls}
-                  type="number"
-                  min={f.min}
-                  max={f.max}
-                  step={f.step}
-                  value={shown}
-                  data-setting={f.key}
-                  onChange={(e) => {
-                    const n = Number(e.target.value) || 0;
-                    const stored =
-                      f.key === "outputTokenWeight" ? Math.round(n * 100) / 100 : f.rupees ? Math.round(n * 100) : Math.round(n);
-                    setForm({ ...form, [f.key]: stored });
-                  }}
-                />
-                <span className="block text-xs text-muted-foreground">{f.help}</span>
-              </label>
-            );
-          })}
-        </div>
-        </details>
-        {err && <ErrorBox message={err} />}
-        <div className="flex gap-2">
-          <Btn tone="primary" onClick={() => save()} busy={busy} disabled={!dirty}>
-            Save settings
-          </Btn>
-          {dirty && <Btn onClick={() => setForm(s)}>Undo</Btn>}
-        </div>
+        <Switch id="credits-on" checked={form.enabled} onCheckedChange={(on) => (on ? setForm({ ...form, enabled: true }) : setConfirmOff(true))} />
       </div>
+
+      <Choices
+        label="Set"
+        value={see}
+        onChange={setSee}
+        options={[
+          { value: "free", label: "Free accounts", dirty: changedIn(SETTING_FIELDS.filter((f) => f.group === "free").map((f) => f.key)) },
+          { value: "mailbox", label: "Warnings", dirty: changedIn(SETTING_FIELDS.filter((f) => f.group === "mailbox").map((f) => f.key)) },
+          { value: "rates", label: "AI and top-up price", dirty: changedIn(RATE_FIELDS.map((f) => f.key)) },
+        ]}
+      />
+
+      <Section
+        title={see === "free" ? "What Free accounts get" : see === "mailbox" ? "When people are warned" : "What AI work and top-ups cost"}
+        sub={s.updatedAt ? `Last changed ${fmtDate(s.updatedAt)}${s.updatedBy ? ` by ${s.updatedBy}` : ""}.` : "Nothing changed yet: these are the defaults."}
+      >
+        <div className="space-y-5 p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-advanced-rates={see === "rates" || undefined}>
+            {see === "rates"
+              ? RATE_FIELDS.map((f) => {
+                  const raw = Number(form[f.key] ?? 0);
+                  const shown = f.rupees ? raw / 100 : raw;
+                  return (
+                    <label key={f.key} className="grid content-start gap-1.5 text-sm">
+                      <span className="font-medium">{f.label}</span>
+                      <input
+                        className={inputCls}
+                        type="number"
+                        min={f.min}
+                        max={f.max}
+                        step={f.step}
+                        value={shown}
+                        data-setting={f.key}
+                        onChange={(e) => {
+                          const n = Number(e.target.value) || 0;
+                          const stored =
+                            f.key === "outputTokenWeight" ? Math.round(n * 100) / 100 : f.rupees ? Math.round(n * 100) : Math.round(n);
+                          setForm({ ...form, [f.key]: stored });
+                        }}
+                      />
+                      <span className="block text-xs text-muted-foreground">{f.help}</span>
+                    </label>
+                  );
+                })
+              : SETTING_FIELDS.filter((f) => f.group === see).map((f) => (
+                  <label key={f.key} className="grid content-start gap-1.5 text-sm">
+                    <span className="font-medium">{f.label}</span>
+                    <input
+                      className={inputCls}
+                      type="number"
+                      min={0}
+                      value={Number(form[f.key] ?? 0)}
+                      onChange={(e) => setForm({ ...form, [f.key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+                    />
+                    <span className="block text-xs text-muted-foreground">{f.help}</span>
+                  </label>
+                ))}
+          </div>
+          {err && <ErrorBox message={err} />}
+          <div className="flex flex-wrap gap-2">
+            <Btn tone="primary" onClick={() => save()} busy={busy} disabled={!dirty}>
+              Save settings
+            </Btn>
+            {dirty && <Btn onClick={() => setForm(s)}>Undo</Btn>}
+          </div>
+        </div>
+      </Section>
       {confirmOff && (
         <Confirm
           title="Turn credits off?"
@@ -412,7 +398,7 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
         />
       )}
       {toast.node}
-    </Section>
+    </>
   );
 }
 
@@ -433,85 +419,85 @@ function worstMargin(margins: Margin[], feature: string): Margin | null {
 
 function Prices({ o, run }: { o: CreditsOverview; run: Run }) {
   const [editing, setEditing] = useState<FeatureRow | null>(null);
-  const groups = useMemo(() => {
-    const m = new Map<string, FeatureRow[]>();
-    o.features.forEach((f) => m.set(f.group, [...(m.get(f.group) ?? []), f]));
-    return [...m.entries()];
-  }, [o.features]);
+  const groups = useMemo(() => [...new Set(o.features.map((f) => f.group))], [o.features]);
+  const [group, setGroup] = useState(() => groups[0] ?? "all");
+  const shown = o.features.filter((f) => group === "all" || f.group === group);
+  const loses = (g: string) => o.features.some((f) => f.group === g && worstMargin(o.economics.margins, f.feature)?.loss);
 
   return (
-    <Section title="What each thing costs in credits">
-      <div className="px-4 pt-3">
-        <Explain title="How to read this list">
-          <p>Users never see this list. “Costs us” is our cost for one use; “Profit” is what's left from the cheapest credit we sell.</p>
-          <p>
-            Work marked “Charged by AI use” is charged for the AI it really uses, at the rate in Settings. Its number here
-            is only the balance a user needs before it starts.
-          </p>
-        </Explain>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b text-left">
-              <Th>Feature</Th>
-              <Th className="text-right">Credits</Th>
-              <Th className="text-right">Costs us</Th>
-              <Th className="text-right">Profit</Th>
-              <Th> </Th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map(([group, rows]) => (
-              <Fragment key={group}>
-                <tr className="bg-muted/40">
-                  <Td colSpan={5} className="text-xs font-semibold text-muted-foreground">
-                    {group}
-                  </Td>
-                </tr>
-                {rows.map((f) => {
-                  const w = worstMargin(o.economics.margins, f.feature);
-                  return (
-                    <tr key={f.feature} className="border-b last:border-0">
-                      <Td title={f.about}>
-                        <div className="font-medium">{f.label}</div>
-                        <div className="text-xs text-muted-foreground">{f.unit}</div>
-                      </Td>
-                      <Td className="text-right tabular-nums">
-                        {fmtCredits(f.credits)}
-                        {f.billing === "TOKENS" && (
-                          <div className="text-xs text-muted-foreground" data-billed-by-tokens>
-                            Charged by AI use
-                          </div>
-                        )}
-                        {Object.entries(f.countries).map(([c, v]) => (
-                          <div key={c} className="text-xs text-muted-foreground">{countryName(c)}: {fmtCredits(v)}</div>
-                        ))}
-                        {f.changed && <div className="text-xs text-muted-foreground">was {fmtCredits(f.defaultCredits)}</div>}
-                      </Td>
-                      <Td className="text-right tabular-nums">{usd(f.costUsd)}</Td>
-                      <Td className="text-right">
-                        {w ? (
-                          <Pill tone={w.loss ? "bad" : w.warn ? "warn" : "ok"}>
-                            {w.loss ? `Loses ${pct(-w.margin)}` : w.warn ? `Small: ${pct(w.margin)}` : pct(w.margin)}
-                          </Pill>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </Td>
-                      <Td className="text-right">
-                        <Btn onClick={() => setEditing(f)}>Change</Btn>
-                      </Td>
-                    </tr>
-                  );
-                })}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <>
+      <Choices
+        label="Show"
+        value={group}
+        onChange={setGroup}
+        options={[
+          ...groups.map((g) => ({ value: g, label: g, n: o.features.filter((f) => f.group === g).length, alert: loses(g) })),
+          { value: "all", label: "Everything", n: o.features.length },
+        ]}
+      />
+      <Section title={group === "all" ? "Everything" : group} sub="People never see this list.">
+        <DataTable
+          rows={shown}
+          keyOf={(f) => f.feature}
+          step={50}
+          what="features"
+          cols={[
+            {
+              label: "Feature",
+              lead: true,
+              cell: (f) => (
+                <div title={f.about}>
+                  <div className="font-semibold">{f.label}</div>
+                  <div className="text-xs text-muted-foreground">{f.unit}</div>
+                </div>
+              ),
+            },
+            {
+              label: "Credits",
+              right: true,
+              cell: (f) => (
+                <>
+                  <span className="font-semibold">{fmtCredits(f.credits)}</span>
+                  {f.billing === "TOKENS" && (
+                    <div className="text-xs text-muted-foreground" data-billed-by-tokens>
+                      Charged by AI use
+                    </div>
+                  )}
+                  {Object.entries(f.countries).map(([c, v]) => (
+                    <div key={c} className="text-xs text-muted-foreground">{countryName(c)}: {fmtCredits(v)}</div>
+                  ))}
+                  {f.changed && <div className="text-xs text-muted-foreground">was {fmtCredits(f.defaultCredits)}</div>}
+                </>
+              ),
+            },
+            { label: "Costs us", right: true, cell: (f) => usd(f.costUsd) },
+            {
+              label: "We keep",
+              right: true,
+              cell: (f) => {
+                const w = worstMargin(o.economics.margins, f.feature);
+                return w ? (
+                  <Pill tone={w.loss ? "bad" : w.warn ? "warn" : "ok"}>
+                    {w.loss ? `Loses ${pct(-w.margin)}` : w.warn ? `Only ${pct(w.margin)}` : pct(w.margin)}
+                  </Pill>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                );
+              },
+            },
+            { label: "Change", right: true, cell: (f) => <Btn onClick={() => setEditing(f)} aria-label={`Change ${f.label}`}>Change</Btn> },
+          ]}
+        />
+      </Section>
+      <Explain title="How to read this list">
+        <p>“Costs us” is our cost for one use. “We keep” is what's left of the cheapest credit we sell.</p>
+        <p>
+          Work marked “Charged by AI use” is charged for the AI it really uses, at the rate in Settings. Its number here
+          is only the balance a person needs before it starts.
+        </p>
+      </Explain>
       {editing && <PriceDialog f={editing} run={run} onClose={() => setEditing(null)} />}
-    </Section>
+    </>
   );
 }
 
@@ -549,20 +535,19 @@ function PriceDialog({ f, run, onClose }: { f: FeatureRow; run: Run; onClose: ()
     <Dialog title={`${f.label}: credits ${f.unit}`} onClose={onClose}>
       <div className="space-y-3 text-sm">
         {f.billing === "TOKENS" && (
-          <p className="rounded-md border bg-muted/40 p-2 text-xs">
-            This is AI work billed by the tokens it uses. The number below is only the balance a user needs to start
-            one; what it really costs follows "Tokens per credit" in Settings.
+          <p className="px-tile px-4 py-3 text-[13px]">
+            This is charged for the AI it really uses, at the rate in Settings. The number below is only the balance a
+            person needs to start one.
           </p>
         )}
-        <label className="block space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">{f.billing === "TOKENS" ? "Credits needed to start" : "Credits, everywhere"}</span>
           <input className={inputCls} type="number" min={0} step={0.01} value={credits} onChange={(e) => setCredits(e.target.value)} />
         </label>
-        <p className="text-xs text-muted-foreground">India's own price replaces it there. Blank: the price above.</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {COUNTRIES.map((c) => (
-            <label key={c} className="space-y-1">
-              <span className="text-xs font-medium">{c}</span>
+            <label key={c} className="grid content-start gap-1.5">
+              <span className="font-medium">Credits in {countryName(c)}</span>
               <input
                 className={inputCls}
                 type="number"
@@ -574,6 +559,7 @@ function PriceDialog({ f, run, onClose }: { f: FeatureRow; run: Run; onClose: ()
             </label>
           ))}
         </div>
+        <p className="text-xs text-muted-foreground">India's own number is used there. Leave it empty to use the one above.</p>
         <p className="text-xs text-muted-foreground">Costs us about {usd(f.costUsd)} {f.unit}. Default: {fmtCredits(f.defaultCredits)} credits.</p>
         {err && <ErrorBox message={err} />}
         <div className="flex flex-wrap justify-between gap-2">
@@ -592,7 +578,7 @@ function PriceDialog({ f, run, onClose }: { f: FeatureRow; run: Run; onClose: ()
               }}
               disabled={busy}
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Back to default
+              <RotateCcw className="h-4 w-4" aria-hidden /> Back to default
             </Btn>
           ) : (
             <span />
@@ -612,34 +598,27 @@ function PriceDialog({ f, run, onClose }: { f: FeatureRow; run: Run; onClose: ()
 function Plans({ o, run }: { o: CreditsOverview; run: Run }) {
   const [editing, setEditing] = useState<PlanCredits | null>(null);
   return (
-    <Section title="What each plan gives" action={<span className="text-xs text-muted-foreground">every 30 days, when the plan is paid</span>}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b text-left">
-              <Th>Plan</Th>
-              <Th className="text-right">Credits a month</Th>
-              <Th className="text-right">Mailboxes included</Th>
-              <Th> </Th>
-            </tr>
-          </thead>
-          <tbody>
-            {o.plans.map((p) => (
-              <tr key={p.planKey} className="border-b last:border-0">
-                <Td>
-                  {PLAN_LABEL[p.planKey as keyof typeof PLAN_LABEL] ?? p.planKey}
-                  {p.setByAdmin && <span className="ml-2"><Pill tone="info">changed</Pill></span>}
-                </Td>
-                <Td className="text-right tabular-nums">{fmtCredits(p.monthlyCredits)}</Td>
-                <Td className="text-right tabular-nums">{p.includedMailboxes}</Td>
-                <Td className="text-right">
-                  <Btn onClick={() => setEditing(p)}>Change</Btn>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <Section title="What each plan gives" sub="Every 30 days, when the plan is paid.">
+      <DataTable
+        rows={o.plans}
+        keyOf={(p) => p.planKey}
+        what="plans"
+        cols={[
+          {
+            label: "Plan",
+            lead: true,
+            cell: (p) => (
+              <span className="inline-flex flex-wrap items-center gap-2 font-semibold">
+                {PLAN_LABEL[p.planKey as keyof typeof PLAN_LABEL] ?? p.planKey}
+                {p.setByAdmin && <Pill tone="info">Changed</Pill>}
+              </span>
+            ),
+          },
+          { label: "Credits a month", right: true, cell: (p) => <span className="font-semibold">{fmtCredits(p.monthlyCredits)}</span> },
+          { label: "Mailboxes included", right: true, cell: (p) => p.includedMailboxes },
+          { label: "Change", right: true, cell: (p) => <Btn onClick={() => setEditing(p)} aria-label={`Change ${PLAN_LABEL[p.planKey as keyof typeof PLAN_LABEL] ?? p.planKey}`}>Change</Btn> },
+        ]}
+      />
       {editing && <PlanDialog p={editing} run={run} onClose={() => setEditing(null)} />}
     </Section>
   );
@@ -671,11 +650,11 @@ function PlanDialog({ p, run, onClose }: { p: PlanCredits; run: Run; onClose: ()
   return (
     <Dialog title={`${PLAN_LABEL[p.planKey as keyof typeof PLAN_LABEL] ?? p.planKey}: credits`} onClose={onClose}>
       <div className="space-y-3 text-sm">
-        <label className="block space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">Credits every 30 days</span>
           <input className={inputCls} type="number" min={0} value={monthly} onChange={(e) => setMonthly(e.target.value)} />
         </label>
-        <label className="block space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">Mailboxes included (no monthly charge)</span>
           <input className={inputCls} type="number" min={0} value={mailboxes} onChange={(e) => setMailboxes(e.target.value)} />
         </label>
@@ -708,64 +687,69 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
   const [editing, setEditing] = useState<{ pack: CreditPack; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<CreditPack | null>(null);
   return (
-    <Section
-      title="Top-up packs"
-      action={
-        <Btn onClick={() => setEditing({ pack: NEW_PACK, isNew: true })}>
-          <Plus className="h-3.5 w-3.5" /> Add a pack
-        </Btn>
-      }
-    >
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b text-left">
-              <Th>Pack</Th>
-              <Th className="text-right">Credits</Th>
-              <Th className="text-right">Lasts</Th>
-              <Th>Price in India</Th>
-              <Th>On sale</Th>
-              <Th> </Th>
-            </tr>
-          </thead>
-          <tbody>
-            {o.packs.map((p) => (
-              <tr key={p.code} className="border-b last:border-0">
-                <Td>
-                  <div className="font-medium">{p.name}</div>
+    <>
+      <Section
+        title="Top-up packs"
+        action={
+          <Btn tone="primary" onClick={() => setEditing({ pack: NEW_PACK, isNew: true })}>
+            <Plus className="h-4 w-4" aria-hidden /> Add a pack
+          </Btn>
+        }
+      >
+        <DataTable
+          rows={o.packs}
+          keyOf={(p) => p.code}
+          empty="No packs yet. Add one so people can buy extra credits."
+          what="packs"
+          cols={[
+            {
+              label: "Pack",
+              lead: true,
+              cell: (p) => (
+                <>
+                  <div className="font-semibold">{p.name}</div>
                   <div className="tech text-xs text-muted-foreground">{p.code}</div>
-                </Td>
-                <Td className="text-right tabular-nums">{fmtCredits(p.credits)}</Td>
-                <Td className="text-right tabular-nums">{p.validityDays} days</Td>
-                <Td className="text-xs" data-pack-price>
+                </>
+              ),
+            },
+            { label: "Credits", right: true, cell: (p) => <span className="font-semibold">{fmtCredits(p.credits)}</span> },
+            { label: "Lasts", right: true, cell: (p) => `${p.validityDays} days` },
+            {
+              label: "Price in India",
+              cell: (p) => (
+                <span data-pack-price>
                   {p.india ? (
                     <>
-                      <div className="font-medium">{p.india.shown}</div>
-                      {p.india.taxNote && <div className="text-muted-foreground">{p.india.taxNote}</div>}
+                      <span className="font-medium">{p.india.shown}</span>
+                      {p.india.taxNote && <span className="block text-xs text-muted-foreground">{p.india.taxNote}</span>}
                     </>
                   ) : (
                     "—"
                   )}
-                </Td>
-                <Td>{p.active ? <Pill tone="ok">On sale</Pill> : <Pill>Off sale</Pill>}</Td>
-                <Td className="whitespace-nowrap text-right">
-                  <Btn onClick={() => setEditing({ pack: p, isNew: false })}>Change</Btn>{" "}
-                  <Btn tone="danger" onClick={() => setDeleting(p)} aria-label={`Delete ${p.name}`}>
-                    <Trash2 className="h-3.5 w-3.5" />
+                </span>
+              ),
+            },
+            { label: "On sale", cell: (p) => (p.active ? <Pill tone="ok">On sale</Pill> : <Pill>Off sale</Pill>) },
+            {
+              label: "Change",
+              right: true,
+              cell: (p) => (
+                <span className="inline-flex gap-2">
+                  <Btn onClick={() => setEditing({ pack: p, isNew: false })} aria-label={`Change ${p.name}`}>Change</Btn>
+                  <Btn tone="danger" className="!px-3" onClick={() => setDeleting(p)} aria-label={`Delete ${p.name}`}>
+                    <Trash2 className="h-4 w-4" aria-hidden />
                   </Btn>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="px-4 pb-3">
-        <Explain title="How top-up prices work">
-          <p>A pack's price is its credits times the top-up price in Settings, plus 18% GST at checkout. Sold in India only.</p>
-          <p>It's a one-time Razorpay payment, so a pack needs no Razorpay plan.</p>
-          <p>Taking a pack off sale or deleting it keeps the credits people already bought.</p>
-        </Explain>
-      </div>
+                </span>
+              ),
+            },
+          ]}
+        />
+      </Section>
+      <Explain title="How top-up prices work">
+        <p>A pack's price is its credits times the top-up price in Settings, plus 18% GST at checkout. Sold in India only.</p>
+        <p>It's a one-time Razorpay payment, so a pack needs no Razorpay plan.</p>
+        <p>Taking a pack off sale or deleting it keeps the credits people already bought.</p>
+      </Explain>
       {editing && (
         <PackDialog
           start={editing.pack}
@@ -785,7 +769,7 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
           onClose={() => setDeleting(null)}
         />
       )}
-    </Section>
+    </>
   );
 }
 
@@ -847,39 +831,39 @@ function PackDialog({
   return (
     <Dialog title={isNew ? "Add a top-up pack" : `Change ${start.name}`} onClose={onClose} wide>
       <div className="grid gap-3 text-sm sm:grid-cols-2">
-        <label className="space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">Code</span>
           <input className={inputCls} value={p.code} disabled={!isNew} onChange={(e) => setP({ ...p, code: e.target.value })} placeholder="MINI" />
         </label>
-        <label className="space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">Name</span>
           <input className={inputCls} value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} placeholder="Mini" />
         </label>
-        <label className="space-y-1 sm:col-span-2">
+        <label className="grid content-start gap-1 sm:col-span-2">
           <span className="font-medium">Description</span>
           <input className={inputCls} value={p.description ?? ""} onChange={(e) => setP({ ...p, description: e.target.value })} />
         </label>
-        <label className="space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">Credits</span>
           <input className={inputCls} type="number" min={1} value={p.credits} onChange={(e) => setP({ ...p, credits: Math.floor(Number(e.target.value) || 0) })} />
         </label>
-        <label className="space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">Lasts (days)</span>
           <input className={inputCls} type="number" min={1} value={p.validityDays} onChange={(e) => setP({ ...p, validityDays: Math.floor(Number(e.target.value) || 0) })} />
         </label>
         <div className="space-y-1 sm:col-span-2" data-pack-price-note>
           <span className="font-medium">Price in India</span>
           <p className="text-xs text-muted-foreground">
-            {packPriceLine(p.credits, topUpPaise)} Set by the top-up rate in Settings, so there is nothing to type here
+            {packPriceLine(p.credits, topUpPaise)} Set by the top-up price in Settings, so there is nothing to type here
             and no Razorpay price id to add.
           </p>
         </div>
-        <label className="space-y-1">
+        <label className="grid content-start gap-1.5">
           <span className="font-medium">Order on the page</span>
           <input className={inputCls} type="number" value={p.sortOrder} onChange={(e) => setP({ ...p, sortOrder: Math.floor(Number(e.target.value) || 0) })} />
         </label>
         <label className="flex items-center gap-2 sm:col-span-2">
-          <input type="checkbox" checked={p.active} onChange={(e) => setP({ ...p, active: e.target.checked })} />
+          <input type="checkbox" className="h-4 w-4" checked={p.active} onChange={(e) => setP({ ...p, active: e.target.checked })} />
           <span>On sale</span>
         </label>
       </div>

@@ -281,6 +281,19 @@ export interface LastPayment {
   alreadyRefunded: number;
   currency: string | null;
   paidAt: string | null;
+  /** That month's plan credits, and how many are still unused (null with credits off). */
+  planCredits?: number | null;
+  planCreditsLeft?: number | null;
+  /** What the unused credits are worth: the refund that leaves nothing owed. */
+  unusedOnly?: number | null;
+  daysSincePaid?: number | null;
+  /** Paid more than 7 days ago: a refund needs "Refund anyway". */
+  pastRefundWindow?: boolean;
+  /**
+   * A yearly payment: one month at the monthly price. A refund charges the months they've had at this, so the
+   * "2 months free" is only for a whole year. Null when billed monthly (or an older backend).
+   */
+  yearlyMonthPrice?: number | null;
 }
 
 export interface EndPaidNowResult {
@@ -854,7 +867,7 @@ export const adminApi = {
     return "none" in p ? null : p;
   },
   /** Ends a paid plan now (Stripe or Razorpay); refund NONE, FULL, or PART with amount in cents / paise. */
-  endPaidNow: (userId: string, body: { refund: "NONE" | "FULL" | "PART"; amount?: number | null; note?: string | null }) =>
+  endPaidNow: (userId: string, body: { refund: "NONE" | "FULL" | "PART" | "UNUSED"; amount?: number | null; note?: string | null; late?: boolean }) =>
     request<EndPaidNowResult>(`/api/admin/subscriptions/${userId}/end-paid-now`, { method: "POST", ...json(body) }),
   /** Test user on (every limit at its highest, features in testing) or off (back to Free). */
   setTester: (userId: string, on: boolean) =>

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pill } from "@/components/admin/primitives";
-import { Loader2, Mail } from "lucide-react";
-import { ErrorBox, PlanPill, Select } from "@/components/admin/kit";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, Mail, X } from "lucide-react";
+import { Pill, Section } from "@/components/admin/primitives";
+import { Btn, Empty, ErrorBox, fmtDate, Loading, PlanPill, Toolbar, useLoad } from "@/components/admin/kit";
 import { adminFeedbackApi, AdminFeedbackDto, FeedbackKind } from "@/components/admin/api/adminFeedbackService";
+import { Choices } from "@/components/admin/strip";
 
 /**
  * Support requests and feedback are saved in the same place on the server
@@ -11,171 +13,164 @@ import { adminFeedbackApi, AdminFeedbackDto, FeedbackKind } from "@/components/a
  *   - SUPPORT: someone is stuck or reporting a problem. Answer them by email,
  *     then mark it resolved.
  *   - FEEDBACK: stars and words from the Feedback page or the sign-out panel.
- * Each has its own page; both use this screen.
+ * Each is its own part of Messages; both use this screen.
  */
 const SOURCE_WORDS: Record<string, string> = { SIDEBAR: "From the Feedback page", LOGOUT: "When signing out", SUPPORT: "Support request" };
 
-const COPY: Record<FeedbackKind, { title: string; loading: string; noneWaiting: string; none: string; loadError: string }> = {
+const COPY: Record<FeedbackKind, { loading: string; noneWaiting: string; none: string; loadError: string }> = {
   support: {
-    title: "Support requests",
-    loading: "Loading support requests…",
-    noneWaiting: "Nothing waiting. Every support request is answered.",
-    none: "No support requests here.",
-    loadError: "Support requests couldn't be loaded.",
+    loading: "Loading help requests…",
+    noneWaiting: "Nobody is waiting. Every help request is answered.",
+    none: "No help requests here.",
+    loadError: "Help requests couldn't be loaded.",
   },
   feedback: {
-    title: "Feedback",
     loading: "Loading feedback…",
-    noneWaiting: "Nothing waiting. All feedback is resolved.",
+    noneWaiting: "Nothing new. All feedback is marked as read.",
     none: "No feedback here.",
     loadError: "Feedback couldn't be loaded.",
   },
 };
 
-const formatDate = (isoString: string | null) => {
-  if (!isoString) return "Unknown";
-  return new Date(isoString).toLocaleString("en-US", {
-    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-  });
-};
+const isDone = (f: AdminFeedbackDto) => f.status === "Resolved";
 
-export function SupportDesk() {
-  return <Desk kind="support" />;
-}
-
-export function FeedbackDesk() {
-  return <Desk kind="feedback" />;
-}
-
-function Desk({ kind }: { kind: FeedbackKind }) {
+export function Desk({ kind, onWaiting }: { kind: FeedbackKind; onWaiting?: (n: number) => void }) {
   const copy = COPY[kind];
+  const support = kind === "support";
   const [open, setOpen] = useState<string | null>(null);
-  const [feedbacks, setFeedbacks] = useState<AdminFeedbackDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [show, setShow] = useState("Pending");
-  const shown = useMemo(() => feedbacks.filter((f) => show === "All" || (show === "Pending" ? f.status !== "Resolved" : f.status === "Resolved")), [feedbacks, show]);
-  const rated = feedbacks.filter((f) => f.rating);
+  const [show, setShow] = useState("waiting");
+  const [problem, setProblem] = useState<string | null>(null);
+  const { data, error, loading, reload, setData } = useLoad(() => adminFeedbackApi.getFeedbacks(kind), [kind]);
+
+  const all = data || [];
+  const waiting = all.filter((f) => !isDone(f));
+  const done = all.filter(isDone);
+  const shown = show === "all" ? all : show === "done" ? done : waiting;
+  const rated = all.filter((f) => f.rating);
   const average = rated.length ? rated.reduce((a, f) => a + (f.rating || 0), 0) / rated.length : null;
 
   useEffect(() => {
-    let live = true;
-    setIsLoading(true);
-    setError(null);
-    adminFeedbackApi
-      .getFeedbacks(kind)
-      .then((data) => live && setFeedbacks(data))
-      .catch((err: any) => live && setError(err?.message || copy.loadError))
-      .finally(() => live && setIsLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [kind, copy.loadError]);
+    if (data) onWaiting?.(data.filter((f) => !isDone(f)).length);
+  }, [data, onWaiting]);
 
-  const handleResolve = async (id: string) => {
-    // Optimistic UI update
-    setFeedbacks((prev) => prev.map((f) => (f.id === id ? { ...f, status: "Resolved" } : f)));
+  const setStatus = (id: string, status: string) => setData((prev) => (prev || []).map((f) => (f.id === id ? { ...f, status } : f)));
+  const resolve = async (id: string) => {
+    // It moves at once; if the server says no, it comes back.
+    setProblem(null);
+    setStatus(id, "Resolved");
     try {
       await adminFeedbackApi.resolve(id);
     } catch (err: any) {
-      setFeedbacks((prev) => prev.map((f) => (f.id === id ? { ...f, status: "Pending" } : f)));
-      setError(err?.message || "That couldn't be marked resolved.");
+      setStatus(id, "Pending");
+      setProblem(err?.message || "That couldn't be marked resolved.");
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="h-[60vh] flex flex-col items-center justify-center text-muted-foreground gap-3">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <span className="text-sm">{copy.loading}</span>
-      </div>
-    );
-  }
+  if (loading && !data) return <Loading label={copy.loading} />;
+  if (error && !data) return <ErrorBox message={error || copy.loadError} onRetry={reload} />;
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-700">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{copy.title}</h1>
-          <p className="text-sm text-muted-foreground">
-            {feedbacks.filter((f) => f.status !== "Resolved").length} waiting · {feedbacks.length} in all
-            {kind === "feedback" && average != null && <> · average {average.toFixed(1)} ★ from {rated.length}</>}
-          </p>
-          {kind === "support" && (
-            <p className="mt-1 text-xs text-muted-foreground">Sent from the Support page. Reply by email, then mark it resolved.</p>
-          )}
-        </div>
-        <Select label="Show" value={show} onChange={setShow} options={[{ value: "Pending", label: "Waiting" }, { value: "Resolved", label: "Resolved" }, { value: "All", label: "All" }]} />
-      </div>
-      {error && <ErrorBox message={error} />}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {shown.map((f) => (
-          <div key={f.id} className="rounded-xl border bg-card p-5 shadow-[var(--shadow-card)] flex flex-col">
-            <div className="flex items-center justify-between mb-3">
-              <PlanPill planKey={f.role || "FREE"} />
-              <Pill tone={f.status === "Resolved" ? "ok" : "warn"}>{f.status === "Resolved" ? "Resolved" : "Waiting"}</Pill>
-            </div>
-
-            <div className="break-all text-sm font-medium">{f.email}</div>
-            {kind === "feedback" && (f.rating || f.source) && (
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {f.rating ? <span className="text-amber-500" aria-label={`${f.rating} of 5 stars`}>{"★".repeat(f.rating)}<span className="text-muted-foreground/40">{"★".repeat(5 - f.rating)}</span></span> : null}
-                {f.source && <span>{SOURCE_WORDS[f.source] || f.source}</span>}
-              </div>
-            )}
-            <p className="mt-2 text-sm text-muted-foreground flex-grow whitespace-pre-wrap break-words">
-              {f.message || (kind === "feedback" ? "No message, rating only." : "No message, screenshots only.")}
-            </p>
-
-            {f.images && f.images.length > 0 && (
-              <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
-                {f.images.map((imgBase64, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setOpen(imgBase64)}
-                    className="flex-shrink-0 block w-24 h-24 overflow-hidden rounded-md border bg-muted/30 hover:opacity-80 transition"
-                  >
-                    <img src={imgBase64} alt={`Attachment ${idx + 1}`} className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="tabular-nums">{formatDate(f.ts)}</span>
-              <span className="flex items-center gap-3">
-                {kind === "support" && f.email && (
-                  <a
-                    href={`mailto:${f.email}?subject=${encodeURIComponent("Re: your FiniteZen support request")}`}
-                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                  >
-                    <Mail className="h-3 w-3" /> Reply by email
-                  </a>
-                )}
-                {f.status !== "Resolved" && (
-                  <button onClick={() => handleResolve(f.id)} className="font-medium text-primary hover:underline">
-                    Mark resolved
-                  </button>
-                )}
-              </span>
-            </div>
-          </div>
-        ))}
-
-        {shown.length === 0 && (
-          <div className="col-span-1 md:col-span-2 py-12 text-center text-muted-foreground border rounded-xl border-dashed">
-            {show === "Pending" ? copy.noneWaiting : copy.none}
-          </div>
-        )}
-      </div>
-
-      {/* Full Screen Image Modal */}
-      {open && (
-        <div onClick={() => setOpen(null)} className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm grid place-items-center p-6 animate-in fade-in duration-200">
-          <img src={open} alt="attachment full" className="max-h-[90vh] max-w-[90vw] rounded-lg shadow-2xl" />
+    <>
+      <Toolbar>
+        <Choices
+          label="Show"
+          value={show}
+          onChange={setShow}
+          options={[
+            { value: "waiting", label: support ? "Waiting for an answer" : "New", n: waiting.length },
+            { value: "done", label: support ? "Resolved" : "Read", n: done.length },
+            { value: "all", label: "All", n: all.length },
+          ]}
+        />
+      </Toolbar>
+      {problem && <ErrorBox message={problem} />}
+      {!support && average != null && (
+        <div className="px-card flex flex-wrap items-center gap-x-4 gap-y-1 p-4 sm:p-5">
+          <span className="text-3xl font-semibold tracking-[-0.03em]">{average.toFixed(1)}</span>
+          <Stars n={Math.round(average)} label={`${average.toFixed(1)} of 5 stars`} />
+          <span className="text-sm text-muted-foreground">the average of {rated.length} {rated.length === 1 ? "rating" : "ratings"} here</span>
         </div>
       )}
-    </div>
+
+      {shown.length === 0 ? (
+        <Section title={support ? "Help requests" : "Feedback"}><Empty>{show === "waiting" ? copy.noneWaiting : copy.none}</Empty></Section>
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {shown.map((f) => (
+            <li key={f.id} className="px-card flex flex-col p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-all font-semibold">{f.email}</span>
+                <PlanPill planKey={f.role || "FREE"} />
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                {!support && f.rating ? <Stars n={f.rating} label={`${f.rating} of 5 stars`} /> : null}
+                <span>{f.ts ? fmtDate(f.ts) : "No date"}</span>
+                {!support && f.source && <span>{SOURCE_WORDS[f.source] || f.source}</span>}
+              </div>
+              <p className="mt-3 flex-grow whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+                {f.message || <span className="text-muted-foreground">{support ? "No message, screenshots only." : "No message, only stars."}</span>}
+              </p>
+
+              {f.images && f.images.length > 0 && (
+                <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+                  {f.images.map((img, i) => (
+                    <button key={i} type="button" onClick={() => setOpen(img)} aria-label={`Open screenshot ${i + 1}`} className="px-tile h-24 w-24 shrink-0 overflow-hidden transition hover:opacity-80">
+                      <img src={img} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
+                {support && f.email && !isDone(f) && (
+                  <a href={`mailto:${f.email}?subject=${encodeURIComponent("Re: your FiniteZen support request")}`} className="px-btn px-btn--main">
+                    <Mail className="h-4 w-4" aria-hidden /> Reply by email
+                  </a>
+                )}
+                {isDone(f) ? (
+                  <Pill tone="ok"><Check className="h-3 w-3" aria-hidden /> {support ? "Resolved" : "Read"}</Pill>
+                ) : (
+                  <Btn onClick={() => resolve(f.id)}><Check className="h-4 w-4" aria-hidden /> {support ? "Mark resolved" : "Mark as read"}</Btn>
+                )}
+                {support && f.email && isDone(f) && (
+                  <a href={`mailto:${f.email}?subject=${encodeURIComponent("Re: your FiniteZen support request")}`} className="text-sm font-medium text-primary hover:underline">
+                    Write again
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {open && <Screenshot src={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function Stars({ n, label }: { n: number; label: string }) {
+  return (
+    <span className="text-base leading-none text-amber-500" role="img" aria-label={label}>
+      {"★".repeat(n)}
+      <span className="text-muted-foreground/30">{"★".repeat(Math.max(0, 5 - n))}</span>
+    </span>
+  );
+}
+
+/** A screenshot, as big as the window. Esc or a press anywhere closes it. */
+function Screenshot({ src, onClose }: { src: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div onClick={onClose} role="dialog" aria-modal="true" aria-label="Screenshot" className="fixed inset-0 z-[60] grid place-items-center bg-[#0b0618]/85 p-5 backdrop-blur-sm">
+      <img src={src} alt="Screenshot they sent" className="max-h-[88vh] max-w-full rounded-2xl shadow-2xl" />
+      <button type="button" autoFocus aria-label="Close" className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25">
+        <X className="h-5 w-5" aria-hidden />
+      </button>
+    </div>,
+    document.body,
   );
 }

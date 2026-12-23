@@ -1,97 +1,80 @@
 import { useState } from "react";
-// 1. UPDATED IMPORT TO REACT-ROUTER-DOM
 import { useNavigate } from "react-router-dom";
 import { adminAuthApi } from "@/components/admin/api/authService";
 import { Field } from "@/components/admin/primitives";
-import { Loader2 } from "lucide-react";
+import { Btn, ErrorBox, inputCls } from "@/components/admin/kit";
 
 export function Login() {
-  // 2. useNavigate() from react-router-dom returns a function directly
   const navigate = useNavigate();
-  const [u, setU] = useState("admin_finitezen"); 
+  const [u, setU] = useState("admin_finitezen");
   const [p, setP] = useState("");
   const [err, setErr] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!u || !p) return setErr("Enter username and password");
-    
+    if (!u || !p) return setErr("Enter your username and password.");
+
     setErr("");
     setIsLoading(true);
 
     try {
       const data = await adminAuthApi.login(u, p);
-      
+
       if (data.accessToken) {
         localStorage.setItem("token", data.accessToken);
-        // 3. UPDATED NAVIGATE SYNTAX
-        // React Router uses navigate('/path', { replace: true })
         navigate("/", { replace: true });
       } else {
-        throw new Error("Payload compromised. Access token missing.");
+        throw new Error("The server didn't sign you in. Try again.");
       }
     } catch (error: any) {
-      setErr(error.message || "Invalid administrative credentials.");
+      setErr(error.message || "That username or password isn't right.");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    // ... rest of your JSX remains exactly the same
-    <div className="min-h-screen grid place-items-center px-4 relative overflow-hidden bg-background">
-      <div className="absolute inset-0 -z-10 opacity-60 [background:radial-gradient(60%_50%_at_20%_10%,oklch(0.55_0.22_277/0.15),transparent_60%),radial-gradient(50%_50%_at_90%_90%,oklch(0.62_0.2_320/0.15),transparent_60%)]" />
-      <div className="w-full max-w-sm rounded-2xl border bg-card p-8 shadow-[var(--shadow-card)]">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="h-10 w-10 rounded-xl grid place-items-center text-sm font-bold text-primary-foreground shadow-[var(--shadow-glow)]" style={{ background: "var(--gradient-brand)" }}>F</div>
-          <div>
-            <div className="text-sm font-semibold tracking-tight">Finitezen AI</div>
+    <div className="relative isolate grid min-h-dvh place-items-center px-4 py-10">
+      <div className="px-backdrop" aria-hidden />
+      <main className="px-card px-in relative z-10 w-full max-w-md p-6 sm:p-8">
+        <div className="flex items-center gap-3">
+          <img src="/logo.svg" alt="" className="h-10 w-auto" />
+          <div className="leading-tight">
+            <div className="font-semibold">FiniteZen</div>
             <div className="text-xs text-muted-foreground">Admin</div>
           </div>
         </div>
-        <h1 className="text-lg font-semibold">Welcome back</h1>
-        <p className="text-xs text-muted-foreground mt-1">Sign in to manage FiniteZen.</p>
-        
-        <form onSubmit={submit} className="mt-5 space-y-3">
+        <h1 className="mt-7 text-2xl font-semibold tracking-[-0.03em]">Welcome back</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Sign in to manage FiniteZen.</p>
+
+        <form onSubmit={submit} className="mt-6 space-y-4">
           <Field label="Username">
-            <input 
-              value={u} 
+            <input
+              value={u}
               disabled={isLoading}
-              onChange={(e) => setU(e.target.value)} 
-              className="w-full rounded-lg border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50" 
-              placeholder="admin" 
+              onChange={(e) => setU(e.target.value)}
+              className={`${inputCls} min-h-11`}
+              autoComplete="username"
             />
           </Field>
           <Field label="Password">
-            <input 
-              type="password" 
-              value={p} 
+            <input
+              type="password"
+              value={p}
               disabled={isLoading}
-              onChange={(e) => setP(e.target.value)} 
-              className="w-full rounded-lg border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50" 
-              placeholder="••••••" 
+              onChange={(e) => setP(e.target.value)}
+              className={`${inputCls} min-h-11`}
+              autoComplete="current-password"
+              autoFocus
             />
           </Field>
-          
-          {err && <p className="text-xs text-destructive">{err}</p>}
-          
-          <button 
-            type="submit"
-            disabled={isLoading}
-            className="w-full rounded-lg py-2 text-sm font-medium text-primary-foreground shadow-[var(--shadow-glow)] transition hover:opacity-95 flex items-center justify-center gap-2 disabled:opacity-50" 
-            style={{ background: "var(--gradient-brand)" }}
-          >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Authorizing...
-              </>
-            ) : (
-              "Sign in"
-            )}
-          </button>
+          {err && <ErrorBox message={err} />}
+          <Btn type="submit" tone="primary" busy={isLoading} className="!min-h-11 w-full">
+            {isLoading ? "Signing in…" : "Sign in"}
+          </Btn>
         </form>
-      </div>
+      </main>
     </div>
   );
 }
