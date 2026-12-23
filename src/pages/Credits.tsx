@@ -25,8 +25,7 @@ import { Referrals } from "./Referrals";
    check comes first, because it says whether anything loses money.
 
    Settings      credits on or off, Free's monthly credits, the profile bonus,
-                 mailbox warning and grace days, the "running low" line, how
-                 many tokens of AI work make a credit, and what a top-up
+                 the "running low" line, how many tokens of AI work make a credit, and what a top-up
                  credit costs in India
    Prices        each feature's credits (India's own if set), its cost to us,
                  and the margin at the cheapest credit we sell. AI work is
@@ -219,13 +218,11 @@ function AiBilling({ o }: { o: CreditsOverview }) {
 
 // ── settings ─────────────────────────────────────────────────────────────
 
-const SETTING_FIELDS: { key: keyof CreditSettings; group: "free" | "mailbox"; label: string; help: string }[] = [
+const SETTING_FIELDS: { key: keyof CreditSettings; group: "free" | "low"; label: string; help: string }[] = [
   { key: "freeMonthlyCredits", group: "free", label: "Free credits a month", help: "Every account on Free, each 30 days." },
   { key: "profileBonusCredits", group: "free", label: "Profile bonus", help: "Once, for finishing the profile. 0 turns it off." },
   { key: "profileBonusDays", group: "free", label: "Bonus lasts (days)", help: "Then what's left of it expires." },
-  { key: "mailboxWarnDays", group: "mailbox", label: "Mailbox warning (days)", help: "How long before a paid mailbox renews we warn there aren't enough credits." },
-  { key: "mailboxGraceDays", group: "mailbox", label: "Mailbox grace (days)", help: "After the renewal date, before it's paused and deleted at Nylas." },
-  { key: "lowBalanceCredits", group: "mailbox", label: "Running low at", help: "Credits left when we email (a tenth of the plan's at most)." },
+  { key: "lowBalanceCredits", group: "low", label: "Running low at", help: "Credits left when we email (a tenth of the plan's at most)." },
 ];
 
 /** AI billing and the top-up rate: each with the limits the server checks. */
@@ -312,13 +309,13 @@ function Settings({ s, onSaved }: { s: CreditSettings; onSaved: (s: CreditSettin
         onChange={setSee}
         options={[
           { value: "free", label: "Free accounts", dirty: changedIn(SETTING_FIELDS.filter((f) => f.group === "free").map((f) => f.key)) },
-          { value: "mailbox", label: "Warnings", dirty: changedIn(SETTING_FIELDS.filter((f) => f.group === "mailbox").map((f) => f.key)) },
+          { value: "low", label: "Warnings", dirty: changedIn(SETTING_FIELDS.filter((f) => f.group === "low").map((f) => f.key)) },
           { value: "rates", label: "AI and top-up price", dirty: changedIn(RATE_FIELDS.map((f) => f.key)) },
         ]}
       />
 
       <Section
-        title={see === "free" ? "What Free accounts get" : see === "mailbox" ? "When people are warned" : "What AI work and top-ups cost"}
+        title={see === "free" ? "What Free accounts get" : see === "low" ? "When people are warned" : "What AI work and top-ups cost"}
         sub={s.updatedAt ? `Last changed ${fmtDate(s.updatedAt)}${s.updatedBy ? ` by ${s.updatedBy}` : ""}.` : "Nothing changed yet: these are the defaults."}
       >
         <div className="space-y-5 p-4 sm:p-5">
@@ -615,7 +612,7 @@ function Plans({ o, run }: { o: CreditsOverview; run: Run }) {
             ),
           },
           { label: "Credits a month", right: true, cell: (p) => <span className="font-semibold">{fmtCredits(p.monthlyCredits)}</span> },
-          { label: "Mailboxes included", right: true, cell: (p) => p.includedMailboxes },
+          { label: "Full mailboxes", right: true, cell: (p) => p.includedMailboxes },
           { label: "Change", right: true, cell: (p) => <Btn onClick={() => setEditing(p)} aria-label={`Change ${PLAN_LABEL[p.planKey as keyof typeof PLAN_LABEL] ?? p.planKey}`}>Change</Btn> },
         ]}
       />
@@ -638,7 +635,7 @@ function PlanDialog({ p, run, onClose }: { p: PlanCredits; run: Run; onClose: ()
     try {
       await run(
         (allowLoss) => adminCreditsApi.setPlan(p.planKey, { monthlyCredits: m, includedMailboxes: b, allowLoss }),
-        "Plan saved. It applies from each account's next month.",
+        "Plan saved. New credits start with each account's next month.",
       );
       onClose();
     } catch (e) {
@@ -655,11 +652,12 @@ function PlanDialog({ p, run, onClose }: { p: PlanCredits; run: Run; onClose: ()
           <input className={inputCls} type="number" min={0} value={monthly} onChange={(e) => setMonthly(e.target.value)} />
         </label>
         <label className="grid content-start gap-1.5">
-          <span className="font-medium">Mailboxes included (no monthly charge)</span>
+          <span className="font-medium">Full mailboxes included</span>
           <input className={inputCls} type="number" min={0} value={mailboxes} onChange={(e) => setMailboxes(e.target.value)} />
         </label>
         <p className="text-xs text-muted-foreground">
-          More credits for the same price makes each credit cheaper: the profit check runs before saving.
+          More credits for the same price makes each credit cheaper: the profit check runs before saving. Fewer mailboxes applies
+          within the hour: people with more than the new number keep the ones in use, and the rest are disconnected.
         </p>
         {err && <ErrorBox message={err} />}
         <div className="flex justify-end gap-2">

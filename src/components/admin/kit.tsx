@@ -567,7 +567,7 @@ const FEATURE_NAME: Record<string, string> = {
   AUTOPILOT_EMAIL: "Autopilot email",
   AUTOPILOT_ROLE: "Autopilot role",
   AI_INTERVIEW_MINUTE: "AI interview",
-  MAILBOX_MONTH: "Connected mailbox",
+  MAILBOX_MONTH: "Connected mailbox (before it was included)",
   AI_USAGE: "AI work",
 };
 

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { apiClient } from "./api/apiClient";
+import { IdleSignOut } from "./IdleSignOut";
+import { forgetToken, getToken } from "@/lib/auth";
 
 /** While we ask the server whether this browser is still signed in. */
 function Checking() {
@@ -19,10 +21,20 @@ function Checking() {
   );
 }
 
+/** The server's answer about this sign-in. minutes: how long it may go unused; null when it isn't the admin's. */
+async function askServer(token: string): Promise<{ minutes: number } | null> {
+  const res = await apiClient("/api/admin/security/session");
+  if (res.ok) return { minutes: (await res.json()).idleMinutes || 30 };
+  if (res.status !== 404) return null;
+  // A server from before that call: only "is this token still good?".
+  const old = await apiClient("/api/auth/check-token", { method: "POST", body: JSON.stringify({ token }) });
+  return (await old.text()) === "true" ? { minutes: 30 } : null;
+}
+
 export function Protected({ children }: { children: React.ReactNode }) {
   const [isValid, setIsValid] = useState<boolean | null>(null);
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const [minutes, setMinutes] = useState(30);
+  const token = getToken();
   useEffect(() => {
     const checkTokenStatus = async () => {
       if (!token) {
@@ -31,18 +43,12 @@ export function Protected({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const response = await apiClient("/api/auth/check-token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-
-        const statusText = await response.text();
-
-        if (statusText === "true") {
+        const session = await askServer(token);
+        if (session) {
+          setMinutes(session.minutes);
           setIsValid(true);
         } else {
-          localStorage.removeItem("token");
+          forgetToken(token);
           setTimeout(() => setIsValid(false), 600);
         }
       } catch (err) {
@@ -72,6 +78,7 @@ export function Protected({ children }: { children: React.ReactNode }) {
           animate={{ opacity: 1 }}
         >
           {children}
+          <IdleSignOut minutes={minutes} />
         </motion.div>
       ) : (
         <Navigate to="/login" replace />

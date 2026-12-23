@@ -393,7 +393,9 @@ export interface Metric {
 
 export interface UsageStatus {
   planKey?: string;
+  /** Full mailboxes: what the plan includes, what is taken, and what is switched on. */
   maxGrants?: number;
+  totalGrantsConnected?: number;
   activeGrants?: number;
   /** CVs saved from mail and uploads together: one allowance (mailIngest/bulkIngest repeat it). */
   resumeSaves?: Metric;
@@ -404,6 +406,8 @@ export interface UsageStatus {
   interviewSchedule?: Metric;
   jobsThisMonth?: number;
   jobsPerMonth?: number;
+  /** Growth and Agency on credits: no number of roles a month; jobsPerMonth isn't a limit then. */
+  jobsNoMonthlyLimit?: boolean;
   jobsRunning?: number;
   maxConcurrentJobs?: number;
   [k: string]: unknown;
@@ -418,7 +422,8 @@ export interface AccountOverview {
   anieConversations: number;
   searches30d: number;
   resumesBySource: Record<string, number>;
-  mailboxes: { email: string; active: boolean; connectedAt: string | null }[];
+  /** light: the free one. paused: their plan ended, so it was removed at Nylas. */
+  mailboxes: { email: string; active: boolean; light?: boolean; paused?: boolean; connectedAt: string | null }[];
   feedback: { rating: number | null; message: string | null; source: string | null; createdAt: string | null; status?: string | null }[];
   recentSignIns: SignIn[];
   history: HistoryEntry[];
@@ -594,6 +599,8 @@ export interface PlanLimitCell {
   changed: boolean;
   /** false: this version follows its plan for this limit - change it there. */
   own: boolean;
+  /** While credits are on this plan has no such limit, only its credits; the number counts with them off. */
+  noLimitOnCredits?: boolean;
 }
 
 export interface PlanLimitLine {
@@ -783,7 +790,50 @@ export type Announcement = {
 };
 export type AnnouncementDraft = Pick<Announcement, "title" | "body" | "link" | "action" | "inApp" | "email" | "audience">;
 
+// ── the panel's own security ───────────────────────────────────────────
+
+/** Someone signed in to this admin panel right now. */
+export interface PanelSession {
+  thisOne: boolean;
+  signedInAt: string;
+  lastUsedAt: string | null;
+  endsAt: string;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+/** ADMIN_SIGN_IN, ADMIN_SIGN_IN_FAILED (with wrong), ADMIN_SIGN_OUT_OTHERS, ADMIN_SECOND_STEP_ON or _OFF. */
+export interface PanelEvent {
+  at: string;
+  what: string;
+  wrong: "PASSWORD" | "CODE" | null;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export interface PanelSecurity {
+  username: string;
+  idleMinutes: number;
+  mostHours: number;
+  secondStepOn: boolean;
+  /** false while the server's own setting has the second step off. */
+  secondStepAsked: boolean;
+  secondStepSince: string | null;
+  wrongLastDay: number;
+  sessions: PanelSession[];
+  events: PanelEvent[];
+}
+
+const SECURITY = "/api/admin/security";
+
 export const adminApi = {
+  security: () => request<PanelSecurity>(SECURITY),
+  signOutOthers: () => request<{ ended: number }>(`${SECURITY}/sign-out-others`, { method: "POST" }),
+  startSecondStep: () => request<{ key: string; link: string }>(`${SECURITY}/second-step/start`, { method: "POST" }),
+  confirmSecondStep: (code: string) =>
+    request<{ ended: number }>(`${SECURITY}/second-step/confirm`, { method: "POST", ...json({ code }) }),
+  endSecondStep: (code: string) => request<{ on: boolean }>(`${SECURITY}/second-step/off`, { method: "POST", ...json({ code }) }),
+
   notifications: () => request<NotificationsView>("/api/admin/notifications"),
   saveNotification: (type: string, s: NotificationSetting) =>
     request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "PUT", ...json(s) }),

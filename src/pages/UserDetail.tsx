@@ -116,7 +116,10 @@ export function UserDetail() {
         {tab === "activity" && <Done o={o} hr={data.hr} />}
 
         {tab === "mailboxes" && (
-          <Section title="Mailboxes they connected">
+          <Section
+            title="Mailboxes they connected"
+            action={o.mailboxes.some((m) => !m.light) && <Link to="/activity?tab=mailboxes" className="px-btn px-btn--soft">Remove one</Link>}
+          >
             {o.mailboxes.length === 0 ? (
               <Empty>No mailbox connected.</Empty>
             ) : (
@@ -126,7 +129,8 @@ export function UserDetail() {
                     <span className="min-w-0 break-all font-medium">{m.email}</span>
                     <span className="flex items-center gap-3 text-xs text-muted-foreground">
                       {m.connectedAt && <span>since {fmtDay(m.connectedAt)}</span>}
-                      <StatusDot ok={m.active} label={m.active ? "Working" : "Not connected"} />
+                      <span>{m.light ? "Light" : "Full"}</span>
+                      <StatusDot ok={m.active} label={m.active ? "Working" : m.paused ? "Plan ended" : "Paused by them"} />
                     </span>
                   </li>
                 ))}
@@ -1004,8 +1008,17 @@ function Usage({ o }: { o: AccountOverview }) {
           <UsageBar key={label} label={label} used={m.used} max={m.max} note={resets(m)} />
         ) : null,
       )}
-      {u.jobsPerMonth !== undefined && <UsageBar label="Hiring jobs this month" used={u.jobsThisMonth || 0} max={u.jobsPerMonth || 0} note={`${u.jobsRunning || 0} running of ${u.maxConcurrentJobs || 0} at a time`} />}
-      {u.maxGrants !== undefined && <UsageBar label="Mailboxes" used={u.activeGrants || 0} max={u.maxGrants || 0} />}
+      {u.jobsNoMonthlyLimit ? (
+        <UsageBar
+          label="Hiring jobs at a time"
+          used={u.jobsRunning || 0}
+          max={u.maxConcurrentJobs || 0}
+          note={`${u.jobsThisMonth || 0} started this month, no monthly limit on credits`}
+        />
+      ) : (
+        u.jobsPerMonth !== undefined && <UsageBar label="Hiring jobs this month" used={u.jobsThisMonth || 0} max={u.jobsPerMonth || 0} note={`${u.jobsRunning || 0} running of ${u.maxConcurrentJobs || 0} at a time`} />
+      )}
+      {u.maxGrants !== undefined && <UsageBar label="Full mailboxes" used={u.totalGrantsConnected ?? u.activeGrants ?? 0} max={u.maxGrants || 0} />}
     </div>
   );
 }

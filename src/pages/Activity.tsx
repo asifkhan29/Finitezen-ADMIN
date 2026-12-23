@@ -1,16 +1,17 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { countryChoices, CountryPill, Pill, SearchInput, Section } from "@/components/admin/primitives";
-import { type Col, DataTable, ErrorBox, fmtDate, Loading, num, Toolbar, useLoad } from "@/components/admin/kit";
+import { Btn, type Col, Confirm, DataTable, ErrorBox, fmtDate, fmtDay, Loading, num, Toolbar, useLoad, useToast } from "@/components/admin/kit";
 import { adminActivityApi, type EmailLogDto, type ResumeLogDto } from "@/components/admin/api/adminActivityService";
 import { adminNylasApi, type NylasGrantDto } from "@/components/admin/api/adminNylasService";
 import { Page } from "@/components/admin/page";
 import { PAGES } from "@/components/admin/pages";
 import { Choices } from "@/components/admin/strip";
+import { LightMail } from "./LightMail";
 
-/** CVs saved, emails sent, and the mailboxes people connected, on every account. */
+/** CVs saved, emails sent, the mailboxes people connected on every account, and the light mailbox's setup. */
 export function Activity() {
-  return <Page page={PAGES.activity} show={{ cvs: <Cvs />, emails: <Emails />, mailboxes: <Mailboxes /> }} />;
+  return <Page page={PAGES.activity} show={{ cvs: <Cvs />, emails: <Emails />, mailboxes: <Mailboxes />, light: <LightMail /> }} />;
 }
 
 /** The three lists work the same way: a search, a strip of countries, and the rows. */
@@ -109,61 +110,108 @@ function Emails() {
   );
 }
 
-const works = (g: NylasGrantDto) => g.status === "Active";
+/** How a mailbox is doing, in plain words. */
+const STATE: Record<NylasGrantDto["status"], { say: string; tone: "ok" | "muted" | "warn" }> = {
+  Active: { say: "Working", tone: "ok" },
+  "Receives only": { say: "Gets CVs, doesn't send", tone: "ok" },
+  Paused: { say: "Paused by them", tone: "muted" },
+  "Plan ended": { say: "Plan ended", tone: "warn" },
+};
+
+const SHOW: { value: string; label: string; fits: (g: NylasGrantDto) => boolean }[] = [
+  { value: "all", label: "All", fits: () => true },
+  { value: "full", label: "Full", fits: (g) => g.kind === "FULL" },
+  { value: "light", label: "Light", fits: (g) => g.kind === "LIGHT" },
+  { value: "billed", label: "We pay for", fits: (g) => g.billed },
+  { value: "ended", label: "Plan ended", fits: (g) => g.status === "Plan ended" },
+];
 
 function Mailboxes() {
   const [show, setShow] = useState("all");
+  const [removing, setRemoving] = useState<NylasGrantDto | null>(null);
   const { data, error, loading, reload } = useLoad(() => adminNylasApi.getMonitorData());
-  const rows = useMemo(() => {
-    // The ones that stopped working come first.
-    const all = [...(data?.grants || [])].sort((a, b) => Number(works(a)) - Number(works(b)));
-    return show === "all" ? all : all.filter((g) => works(g) === (show === "working"));
-  }, [data, show]);
+  const toast = useToast();
+  const all = useMemo(() => data?.grants || [], [data]);
+  const rows = useMemo(() => all.filter(SHOW.find((s) => s.value === show)!.fits), [all, show]);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (loading || !data) return <Loading label="Loading mailboxes…" />;
+  if (loading && !data) return <Loading label="Loading mailboxes…" />;
   return (
-    <CountryList
-      rows={rows}
-      keyOf={(g) => g.grantId}
-      text={mailboxText}
-      search="Mailbox or person"
-      empty={show === "broken" ? "Every mailbox is working." : "No mailboxes connected yet."}
-      what={["mailbox", "mailboxes"]}
-      cols={[
-        { label: "Mailbox", lead: true, cell: (g) => <span className="break-words font-semibold">{g.mailbox}</span> },
-        {
-          label: "Person",
-          cell: (g) => (
-            <>
-              <Link to={`/users/${g.hrId}`} className="break-words hover:underline">{g.ownerEmail || "—"}</Link>
-              <div className="tech font-mono text-xs text-muted-foreground">{g.hrId}</div>
-            </>
-          ),
-        },
-        {
-          label: "Status",
-          cell: (g) => (
-            <>
-              <Pill tone={works(g) ? "ok" : "bad"}>{works(g) ? "Working" : "Needs reconnecting"}</Pill>
-              {!works(g) && <div className="tech mt-0.5 text-xs text-muted-foreground">{g.status}</div>}
-            </>
-          ),
-        },
-        { label: "Country", cell: (g) => <CountryPill c={g.country} /> },
-        { label: "Last checked", cell: (g) => (g.lastSync ? fmtDate(g.lastSync) : "Unknown") },
-        { label: "Nylas id", tech: true, cell: (g) => <span className="break-words font-mono text-xs">{g.grantId}</span> },
-      ]}
-    >
-      <Choices
-        label="Show"
-        value={show}
-        onChange={setShow}
-        options={[
-          { value: "all", label: "All", n: data.totalGrants },
-          { value: "broken", label: "Stopped working", n: data.revokedGrants, alert: data.revokedGrants > 0 },
-          { value: "working", label: "Working", n: data.activeGrants },
+    <>
+      <CountryList
+        rows={rows}
+        keyOf={(g) => g.id}
+        text={mailboxText}
+        search="Mailbox or person"
+        empty={show === "all" ? "No mailboxes connected yet." : "No mailbox is like that now."}
+        what={["mailbox", "mailboxes"]}
+        cols={[
+          {
+            label: "Mailbox",
+            lead: true,
+            cell: (g) => (
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {/* No "×" drawn for the x in an address like name-7x9. */}
+                <span className="break-words font-semibold" style={{ fontFeatureSettings: '"calt" 0' }}>{g.mailbox}</span>
+                <Pill tone={g.kind === "FULL" ? "info" : "muted"}>{g.kind === "FULL" ? "Full" : "Light"}</Pill>
+              </span>
+            ),
+          },
+          {
+            label: "Person",
+            cell: (g) => (
+              <>
+                <Link to={`/users/${g.hrId}`} className="break-words hover:underline">{g.ownerEmail || "—"}</Link>
+                <div className="tech font-mono text-xs text-muted-foreground">{g.hrId}</div>
+              </>
+            ),
+          },
+          { label: "Status", cell: (g) => <Pill tone={STATE[g.status]?.tone ?? "muted"}>{STATE[g.status]?.say ?? g.status}</Pill> },
+          { label: "Country", cell: (g) => <CountryPill c={g.country} /> },
+          { label: "Connected", cell: (g) => <span className="whitespace-nowrap">{g.lastSync ? fmtDay(g.lastSync) : "Unknown"}</span> },
+          { label: "Nylas id", tech: true, cell: (g) => <span className="break-words font-mono text-xs">{g.grantId || "—"}</span> },
+          {
+            label: "Remove",
+            right: true,
+            cell: (g) =>
+              g.kind === "FULL" ? (
+                <Btn onClick={() => setRemoving(g)} aria-label={`Remove ${g.mailbox}`}>Remove</Btn>
+              ) : (
+                <span className="text-xs text-muted-foreground">Free</span>
+              ),
+          },
         ]}
-      />
-    </CountryList>
+      >
+        <Choices label="Show" value={show} onChange={setShow} options={SHOW.map((s) => ({ value: s.value, label: s.label, n: all.filter(s.fits).length }))} />
+      </CountryList>
+      {removing && (
+        <Confirm
+          title={`Remove ${removing.mailbox}?`}
+          confirmLabel="Remove it"
+          danger
+          body={
+            <div className="space-y-2">
+              <p>
+                It is disconnected {removing.billed ? "at Nylas and " : ""}from {removing.ownerEmail}&apos;s account, and we stop reading it. Their CVs and
+                conversations stay.
+              </p>
+              {removing.billed && (
+                <p>
+                  Nylas still bills this month for it. If they connect another one, or this one again, this month is billed for
+                  that one too.
+                </p>
+              )}
+            </div>
+          }
+          onConfirm={() =>
+            adminNylasApi.remove(removing.id).then(() => {
+              toast.show(`${removing.mailbox} is removed.`);
+              reload();
+            })
+          }
+          onClose={() => setRemoving(null)}
+        />
+      )}
+      {toast.node}
+    </>
   );
 }

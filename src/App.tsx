@@ -20,6 +20,7 @@ const Money = page(() => import('./pages/Money'), 'Money');
 const Agent = page(() => import('./pages/Agent'), 'Agent');
 const AgentJob = page(() => import('./pages/AgentJob'), 'AgentJob');
 const Activity = page(() => import('./pages/Activity'), 'Activity');
+const Security = page(() => import('./pages/Security'), 'Security');
 
 /**
  * Pages that are now a part of another one. A bookmark or an old link still
@@ -68,6 +69,7 @@ export default function App() {
           <Route path="agent" element={<Agent />} />
           <Route path="agent/:id" element={<AgentJob />} />
           <Route path="activity" element={<Activity />} />
+          <Route path="security" element={<Security />} />
           {Object.entries(MOVED).map(([from, to]) => (
             <Route key={from} path={from} element={<Navigate to={to} replace />} />
           ))}

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, Bot, CheckCircle2, CircleAlert, FileText, Inbox, LifeBuoy, Mail, Search, Sparkles, Star, UploadCloud, UserPlus, Video } from "lucide-react";
 import { COUNTRY_NAME, Section } from "@/components/admin/primitives";
 import { adminDashboardApi, DashboardMetricsResponse } from "@/components/admin/api/adminDashboardService";
-import { adminApi, PaymentSettingsView, Platform } from "@/components/admin/api/adminApi";
+import { adminApi, PanelSecurity, PaymentSettingsView, Platform } from "@/components/admin/api/adminApi";
 import { adminCreditsApi, CreditsOverview } from "@/components/admin/api/adminCreditsApi";
 import { Bars, DAYS_OPTIONS, DayColumns, Empty, ErrorBox, fromNow, Loading, num, useLoad } from "@/components/admin/kit";
 import { Page } from "@/components/admin/page";
@@ -31,7 +31,7 @@ const PLAN_BARS: { key: string; label: string; always?: boolean; paid?: boolean 
 
 /** A thing that needs a look, in one sentence, with where to go. */
 type Todo = { text: string; to: string; action: string; bad?: boolean };
-type Extras = { credits: CreditsOverview | null; payments: PaymentSettingsView | null };
+type Extras = { credits: CreditsOverview | null; payments: PaymentSettingsView | null; security: PanelSecurity | null };
 
 /** The first page after signing in: the four numbers that matter, and what needs a look. The rest is one press away. */
 export function Dashboard() {
@@ -40,11 +40,12 @@ export function Dashboard() {
   const platform = useLoad(() => adminApi.platform(Number(days)), [days]);
   // Only for the "needs a look" list: a failure here just leaves that line out.
   const extras = useLoad<Extras>(async () => {
-    const [credits, payments] = await Promise.all([
+    const [credits, payments, security] = await Promise.all([
       adminCreditsApi.overview().catch(() => null),
       adminApi.paymentSettings().catch(() => null),
+      adminApi.security().catch(() => null),
     ]);
-    return { credits, payments };
+    return { credits, payments, security };
   }, []);
   const m = metrics.data;
   const p = platform.data;
@@ -132,14 +133,14 @@ export function Dashboard() {
 /** What deserves a look today, worked out from numbers the server already sends. */
 function todos(m: Metrics, p: Platform | null, x: Extras | null): Todo[] {
   const list: Todo[] = [];
+  const wrong = x?.security?.wrongLastDay ?? 0;
+  if (wrong >= 10) list.push({ text: `${wrong} wrong tries to get into this admin panel since yesterday`, to: "/security", action: "See them", bad: true });
   const waiting = p?.support?.waiting ?? 0;
   if (waiting > 0) list.push({ text: `${waiting} ${waiting === 1 ? "person is" : "people are"} waiting for help`, to: "/messages", action: "Answer them", bad: true });
   const losses = x?.credits?.economics.losses.length ?? 0;
   if (losses > 0) list.push({ text: `${losses} ${losses === 1 ? "feature is" : "features are"} sold for less than it costs us`, to: "/credits", action: "See which", bad: true });
   const india = x?.payments?.countries.find((c) => c.code === "IN");
   if (india && !india.canBuy) list.push({ text: "Nobody in India can buy a paid plan yet", to: "/money?tab=taking", action: "See why" });
-  const broken = Math.max(0, (m.totalGrants || 0) - (m.activeGrants || 0));
-  if (broken > 0) list.push({ text: `${broken} connected ${broken === 1 ? "mailbox has" : "mailboxes have"} stopped working`, to: "/activity?tab=mailboxes", action: "See which" });
   const failed = p?.agent?.jobsByStatus?.FAILED ?? 0;
   if (failed > 0) list.push({ text: `${failed} hiring ${failed === 1 ? "job" : "jobs"} stopped with an error`, to: "/agent?status=FAILED", action: "See which" });
   return list;
@@ -205,7 +206,7 @@ function WhatPeopleDo({
               <Item icon={Inbox} k="CVs that came by email" v={num(m.byMail)} />
               <Item icon={UploadCloud} k="CVs uploaded" v={num(m.byBulk)} />
               <Item icon={Mail} k="Emails sent" v={num(m.emailsSent)} />
-              <Item icon={Mail} k="Mailboxes working" v={`${num(m.activeGrants)} of ${num(m.totalGrants)}`} />
+              <Item icon={Mail} k="Mailboxes in use" v={num(m.activeGrants)} />
             </Tiles>
           ))
         : platform((p) => (

@@ -1,7 +1,7 @@
 import {
   Activity, BadgeCheck, Ban, Banknote, BarChart3, Bell, Bot, Briefcase, CalendarDays, Clock, Coins, CreditCard, FileText,
-  Gauge, Gift, Globe2, History, Home, Inbox, Layers, LifeBuoy, Lightbulb, ListChecks, LogIn, Mail, MailCheck, MapPin,
-  Megaphone, MessageSquare, Package, Receipt, Settings2, SlidersHorizontal, Star, Tags, ToggleRight, TrendingUp, Trophy,
+  Gauge, Gift, Globe2, History, Home, Inbox, Layers, LifeBuoy, Lightbulb, ListChecks, LogIn, Mail, MailCheck, MailPlus, MapPin,
+  Megaphone, MessageSquare, Package, Receipt, Settings2, ShieldCheck, SlidersHorizontal, Smartphone, Star, Tags, ToggleRight, TrendingUp, Trophy,
   UserCog, Users, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -229,8 +229,41 @@ export const PAGES = {
         id: "mailboxes",
         label: "Mailboxes",
         icon: MailCheck,
-        what: "Every connected mailbox, and whether it is still working.",
-        tips: ["A mailbox that stopped working has to be reconnected by its owner, in the app."],
+        what: "Every connected mailbox: who has it, whether it works, and removing one.",
+        tips: [
+          "We pay Nylas for each full mailbox, every month it is connected, paused or not. Light ones are free.",
+          "People can only pause a full mailbox. If someone connected the wrong one, remove it here and they can connect another.",
+          "When a paid plan ends, its mailboxes are removed at Nylas by themselves.",
+        ],
+      },
+      {
+        id: "light",
+        label: "Light mailbox",
+        icon: MailPlus,
+        what: "The free mailbox for everyone: set it up here, then choose who can use it.",
+      },
+    ],
+  },
+  security: {
+    path: "/security",
+    title: "Security",
+    icon: ShieldCheck,
+    parts: [
+      {
+        id: "signins",
+        label: "Who signed in",
+        icon: LogIn,
+        what: "Who is in this admin panel now, who signed in before, and who tried.",
+        tips: [
+          "Don't know one of them? Press “Sign out everywhere else”, then change the admin password on the server.",
+          "A sign-in ends by itself when the panel isn't used for a while.",
+        ],
+      },
+      {
+        id: "step",
+        label: "Second step",
+        icon: Smartphone,
+        what: "Ask for a code from your phone after the password, so the password alone isn't enough.",
       },
     ],
   },
@@ -241,7 +274,7 @@ export const MENU: { label: string | null; pages: AdminPage[] }[] = [
   { label: null, pages: [PAGES.home] },
   { label: "People", pages: [PAGES.people, PAGES.messages, PAGES.notifications] },
   { label: "Plans and money", pages: [PAGES.plans, PAGES.credits, PAGES.money] },
-  { label: "The app", pages: [PAGES.agent, PAGES.activity] },
+  { label: "The app", pages: [PAGES.agent, PAGES.activity, PAGES.security] },
 ];
 
 /** One person's page (UserDetail.tsx). */

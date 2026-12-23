@@ -5,12 +5,15 @@ export const adminAuthApi = {
    * The name and password go in the request BODY (form-encoded, which the
    * backend's @RequestParam reads). They used to go in the address, and
    * addresses are what proxy and server logs keep.
+   *
+   * Answers { accessToken }, or { codeNeeded: true } when the password was
+   * right and the authenticator app's code is still missing.
    */
-  login: async (username: string, password: string) => {
+  login: async (username: string, password: string, code?: string): Promise<{ accessToken?: string; codeNeeded?: boolean }> => {
     const response = await apiClient(`/api/auth/admin/login`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ username, password }).toString(),
+      body: new URLSearchParams({ username, password, ...(code ? { code } : {}) }).toString(),
     });
 
     if (!response.ok) {
@@ -18,7 +21,6 @@ export const adminAuthApi = {
       throw new Error(errData.error || errData.message || "Authentication failed.");
     }
 
-    // Returns payload containing: { accessToken: "eyJhb..." }
     return response.json();
   },
 

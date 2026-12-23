@@ -124,6 +124,12 @@ export function PlanLimits({ typed, setTyped }: { typed: TypedLimits; setTyped: 
       <li key={line.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5" data-limit={line.key}>
         <label htmlFor={id} className="min-w-[12rem] flex-1 text-sm font-medium">
           {name(line)}
+          {creditsOn && cell.noLimitOnCredits && (
+            <span className="mt-0.5 block text-xs font-normal text-muted-foreground" data-no-limit>
+              No limit now: this plan starts as many as its credits cover. The number counts only with credits off, and 0
+              switches autopilot off.
+            </span>
+          )}
           {(!cell.own || cell.changed || cell.value !== cell.codeDefault) && (
             <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
               {!cell.own
@@ -355,9 +361,17 @@ function Compare({ view }: { view: PlanLimitsView }) {
                       <td
                         key={c.version}
                         className={`whitespace-nowrap px-3 py-1.5 text-right tabular-nums ${c.own ? "" : "text-muted-foreground"} ${c.changed ? "font-semibold text-foreground" : ""}`}
-                        title={c.changed ? `Changed from ${fmt(c.codeDefault)}` : c.own ? undefined : "Follows its plan"}
+                        title={
+                          view.creditsOn && c.noLimitOnCredits
+                            ? `As many as its credits cover. ${fmt(c.value)} with credits off.`
+                            : c.changed
+                              ? `Changed from ${fmt(c.codeDefault)}`
+                              : c.own
+                                ? undefined
+                                : "Follows its plan"
+                        }
                       >
-                        {fmt(c.value)}
+                        {view.creditsOn && c.noLimitOnCredits ? "No limit" : fmt(c.value)}
                         {c.changed && <span className="sr-only"> (changed from {fmt(c.codeDefault)})</span>}
                         {c.changed && <span aria-hidden className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" />}
                       </td>

@@ -1,7 +1,9 @@
+import { forgetToken, getToken } from "@/lib/auth";
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://finitezenapi.tech";
 
 export const apiClient = async (endpoint: string, options: RequestInit = {}) => {
-  const token = localStorage.getItem("token");
+  const token = getToken();
   
   const baseHeaders: Record<string, string> = {
     "Content-Type": "application/json",
@@ -19,11 +21,11 @@ export const apiClient = async (endpoint: string, options: RequestInit = {}) => 
   });
 
   // Signed out or the token expired: back to the sign-in page. Not for the
-  // sign-in call itself - a wrong password is a 401 too, and its message
-  // ("Invalid administrative credentials") has to reach the form.
-  if (response.status === 401 && !endpoint.startsWith("/api/auth/admin/login")) {
-    localStorage.removeItem("token");
-    if (window.location.pathname !== "/login") window.location.href = "/login";
+  // sign-in call itself - a wrong password is a 401 too, and its message has
+  // to reach the form - nor for signing out, which leaves the page anyway.
+  if (response.status === 401 && !endpoint.startsWith("/api/auth/admin/")) {
+    forgetToken(token);
+    if (window.location.pathname !== "/login") window.location.href = "/login?ended=1";
     throw new Error("Your admin session has ended. Please sign in again.");
   }
   

@@ -20,8 +20,6 @@ export type CreditSettings = {
   freeMonthlyCredits: number;
   profileBonusCredits: number;
   profileBonusDays: number;
-  mailboxWarnDays: number;
-  mailboxGraceDays: number;
   lowBalanceCredits: number;
   /** Weighted tokens (input + output x weight) that make one credit of AI work. */
   tokensPerCredit: number;
