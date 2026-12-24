@@ -7,7 +7,7 @@ import { DataTable, ErrorBox, fmtDay, fromNow, Loading, num, PlanPill, SourcePil
 import { Choices } from "@/components/admin/strip";
 
 const PLAN_OPTIONS = [{ value: "All", label: "Every plan" }, ...PLAN_FILTERS.map((k) => ({ value: k, label: planFilterLabel(k) }))];
-const SOURCE_OPTIONS = [{ value: "All", label: "Any way" }, ...Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label }))];
+const SOURCE_OPTIONS = [{ value: "All", label: "Any way" }, ...Object.entries(SOURCE_LABEL).filter(([value]) => value !== "RAZORPAY_TEST").map(([value, label]) => ({ value, label }))];
 
 /** Who is on which plan, where it comes from, and when it ends. Changes are made on the person's page. */
 export function Subscriptions() {
@@ -62,7 +62,7 @@ export function Subscriptions() {
                 label: "How they got it",
                 cell: (s) => (
                   <>
-                    <SourcePill source={s.source} />
+                    <SourcePill source={s.source} test={s.paidInTest} />
                     {s.source === "ADMIN_GRANT" && s.adminGrantNote && <div className="mt-1 max-w-[14rem] text-xs text-muted-foreground">{s.adminGrantNote}</div>}
                   </>
                 ),

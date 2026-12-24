@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Section, Stat, Td, Th } from "@/components/admin/primitives";
 import { type SpendDayLine, type SpendService, type SpendUser, type SpendView } from "@/components/admin/api/adminApi";
-import { type Col, DataTable, DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, Toolbar } from "@/components/admin/kit";
+import { type Col, compact, DataTable, DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, Toolbar, usd } from "@/components/admin/kit";
 import { Choices } from "@/components/admin/strip";
 
 /* WHAT IT COSTS US: AI tokens, searches, interview voice and mailboxes,
@@ -11,21 +11,6 @@ import { Choices } from "@/components/admin/strip";
    which loads the report once and hands it to each. */
 
 // ── numbers ────────────────────────────────────────────────────────────
-
-/** Dollars, with enough decimals that a cent-or-less cost still reads: $12.40, $0.084, $0.0012. */
-function usd(v?: number | null) {
-  const x = v ?? 0;
-  const a = Math.abs(x);
-  if (a === 0) return "$0";
-  if (a >= 1) return `$${x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  if (a < 0.000001) return "<$0.000001";
-  const decimals = Math.min(6, Math.max(2, 1 - Math.floor(Math.log10(a))));
-  return `$${x.toFixed(decimals)}`;
-}
-
-const compactFmt = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-/** 1.2M, 45K, 830. */
-const compact = (n?: number | null) => compactFmt.format(n ?? 0);
 
 /** How much of a service was used, in its own unit. */
 function used(s: SpendService) {

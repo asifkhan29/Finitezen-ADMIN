@@ -1,4 +1,5 @@
 import { apiClient } from "./apiClient";
+import type { MoneyTaken } from "./adminPaymentService";
 
 export interface ActivityLogDto {
   who: string;
@@ -20,6 +21,12 @@ export interface DashboardMetricsResponse {
   totalRevenue: number;
   transactionCount: number;
   recentActivity: ActivityLogDto[];
+  /** Real money: Razorpay in rupees, Stripe in dollars. Older servers don't send it. */
+  taken?: MoneyTaken[];
+  /** People on a plan they paid real money for (not given, not test mode). */
+  payingUsers?: number;
+  /** Payments a person has to do something about. */
+  paymentsToDo?: number;
 }
 
 export const adminDashboardApi = {

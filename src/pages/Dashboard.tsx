@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Bot, CheckCircle2, CircleAlert, FileText, Inbox, LifeBuoy, Mail, Search, Sparkles, Star, UploadCloud, UserPlus, Video } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, CheckCircle2, CircleAlert, FileText, Inbox, LifeBuoy, Mail, Mic, Search, Sparkles, Star, UploadCloud, UserPlus, Video } from "lucide-react";
 import { COUNTRY_NAME, Section } from "@/components/admin/primitives";
 import { adminDashboardApi, DashboardMetricsResponse } from "@/components/admin/api/adminDashboardService";
+import type { MoneyTaken } from "@/components/admin/api/adminPaymentService";
 import { adminApi, PanelSecurity, PaymentSettingsView, Platform } from "@/components/admin/api/adminApi";
 import { adminCreditsApi, CreditsOverview } from "@/components/admin/api/adminCreditsApi";
-import { Bars, DAYS_OPTIONS, DayColumns, Empty, ErrorBox, fromNow, Loading, num, useLoad } from "@/components/admin/kit";
+import { Bars, DAYS_OPTIONS, DayColumns, Empty, ErrorBox, fromNow, Loading, money, num, useLoad } from "@/components/admin/kit";
 import { Page } from "@/components/admin/page";
 import { PAGES } from "@/components/admin/pages";
 import { Choices } from "@/components/admin/strip";
@@ -64,7 +65,8 @@ export function Dashboard() {
           { label: "Agency Elite", count: m.teamUsers ?? 0, paid: true },
         ];
   const total = Math.max(1, m?.totalUsers || 0);
-  const paying = plans.filter((r) => r.paid).reduce((s, r) => s + r.count, 0);
+  // People who paid real money. An older server doesn't say: everyone on a paid plan, however they got it.
+  const paying = m?.payingUsers ?? plans.filter((r) => r.paid).reduce((s, r) => s + r.count, 0);
   const list = m ? todos(m, p, extras.data) : [];
   const checking = metrics.loading || extras.loading || platform.loading;
 
@@ -85,8 +87,8 @@ export function Dashboard() {
           { label: "Here this week", value: p ? num(p.activeUsers.last7Days) : "…", sub: p ? `${num(p.activeUsers.today)} today` : " " },
           {
             label: "Money taken",
-            value: m ? `$${(m.totalRevenue || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "…",
-            sub: m ? `${num(m.transactionCount)} payments so far` : " ",
+            value: !m ? "…" : m.taken ? <MoneyBoth taken={m.taken} /> : money(Math.round((m.totalRevenue || 0) * 100), "usd"),
+            sub: m ? `${num(m.transactionCount)} ${m.transactionCount === 1 ? "payment" : "payments"} so far` : " ",
           },
         ]}
         show={{
@@ -130,6 +132,19 @@ export function Dashboard() {
   );
 }
 
+/** Razorpay's rupees and Stripe's dollars, next to each other: never added into one number. */
+function MoneyBoth({ taken }: { taken: MoneyTaken[] }) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-3" data-money-both>
+      {taken.map((t) => (
+        <span key={t.service + t.currency} className="whitespace-nowrap" title={t.service === "RAZORPAY" ? "Through Razorpay" : "Through Stripe"}>
+          {money(t.amountMinor, t.currency).replace(/\.00$/, "")}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** What deserves a look today, worked out from numbers the server already sends. */
 function todos(m: Metrics, p: Platform | null, x: Extras | null): Todo[] {
   const list: Todo[] = [];
@@ -137,6 +152,12 @@ function todos(m: Metrics, p: Platform | null, x: Extras | null): Todo[] {
   if (wrong >= 10) list.push({ text: `${wrong} wrong tries to get into this admin panel since yesterday`, to: "/security", action: "See them", bad: true });
   const waiting = p?.support?.waiting ?? 0;
   if (waiting > 0) list.push({ text: `${waiting} ${waiting === 1 ? "person is" : "people are"} waiting for help`, to: "/messages", action: "Answer them", bad: true });
+  const pay = m.paymentsToDo ?? 0;
+  if (pay > 0) list.push({ text: `${pay} ${pay === 1 ? "payment needs" : "payments need"} you: a refund to make, or a dispute to answer`, to: "/money", action: "See which", bad: true });
+  const rzp = x?.payments?.razorpay;
+  if (rzp?.lastRefusedAt && (!rzp.lastEventAt || rzp.lastRefusedAt > rzp.lastEventAt)) {
+    list.push({ text: "Razorpay's messages are being refused, so payments and refunds may not show", to: "/money?tab=taking", action: "See why", bad: true });
+  }
   const losses = x?.credits?.economics.losses.length ?? 0;
   if (losses > 0) list.push({ text: `${losses} ${losses === 1 ? "feature is" : "features are"} sold for less than it costs us`, to: "/credits", action: "See which", bad: true });
   const india = x?.payments?.countries.find((c) => c.code === "IN");
@@ -217,6 +238,7 @@ function WhatPeopleDo({
               <Item icon={Video} k="Interview campaigns" v={num(p.interviews.campaignsCreated)} />
               <Item icon={Star} k="Average rating" v={p.feedback.rated ? `${(p.feedback.averageRating ?? 0).toFixed(1)} ★` : "—"} />
               <Item icon={LifeBuoy} k="Help requests" v={num(p.support?.count)} />
+              <Item icon={Mic} k="Interviews taken" v={num(p.interviews.sessionsByStatus?.COMPLETED)} />
               <Item icon={Bot} k="Hiring jobs running now" v={num(p.agent?.jobsLive)} />
             </Tiles>
           ))}

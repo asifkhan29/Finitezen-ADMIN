@@ -121,11 +121,27 @@ export function fromNow(v?: string | null) {
 
 export const num = (n?: number | null) => (n ?? 0).toLocaleString();
 
+/** Dollars, with enough decimals that a cent-or-less cost still reads: $12.40, $0.084, $0.0012. */
+export function usd(v?: number | null) {
+  const x = v ?? 0;
+  const a = Math.abs(x);
+  if (a === 0) return "$0";
+  if (a >= 1) return `$${x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (a < 0.000001) return "<$0.000001";
+  const decimals = Math.min(6, Math.max(2, 1 - Math.floor(Math.log10(a))));
+  return `$${x.toFixed(decimals)}`;
+}
+
+const compactFmt = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+/** 1.2M, 45K, 830. */
+export const compact = (n?: number | null) => compactFmt.format(n ?? 0);
+
 export function money(cents?: number | null, currency?: string | null) {
   if (cents === null || cents === undefined) return "—";
   const c = (currency || "usd").toUpperCase();
   try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: c }).format(cents / 100);
+    // Rupees are grouped the Indian way: ₹1,00,000.00.
+    return new Intl.NumberFormat(c === "INR" ? "en-IN" : "en-US", { style: "currency", currency: c }).format(cents / 100);
   } catch {
     return `${c} ${(cents / 100).toFixed(2)}`;
   }
@@ -150,8 +166,9 @@ export function PlanPill({ planKey, name }: { planKey?: string | null; name?: st
 /** How someone got their plan, inside a line of small text: "Paying by Razorpay". */
 export const sourceName = (s: string) => (SOURCE_LABEL[s] || words(s)).replace(" · ", " by ");
 
-export function SourcePill({ source }: { source?: string | null }) {
+export function SourcePill({ source, test }: { source?: string | null; test?: boolean }) {
   if (!source) return <span className="text-xs text-muted-foreground">—</span>;
+  if (test) return <Pill tone="warn">{SOURCE_LABEL.RAZORPAY_TEST}</Pill>;
   const tone = source === "STRIPE" || source === "RAZORPAY" ? "ok" : source === "ADMIN_GRANT" ? "info" : source === "LAUNCH_OFFER" ? "warn" : "muted";
   return <Pill tone={tone}>{SOURCE_LABEL[source] || words(source)}</Pill>;
 }

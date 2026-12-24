@@ -1,7 +1,7 @@
 import {
   Activity, BadgeCheck, Ban, Banknote, BarChart3, Bell, Bot, Briefcase, CalendarDays, Clock, Coins, CreditCard, FileText,
   Gauge, Gift, Globe2, History, Home, Inbox, Layers, LifeBuoy, Lightbulb, ListChecks, LogIn, Mail, MailCheck, MailPlus, MapPin,
-  Megaphone, MessageSquare, Package, Receipt, Settings2, ShieldCheck, SlidersHorizontal, Smartphone, Star, Tags, ToggleRight, TrendingUp, Trophy,
+  Megaphone, MessageSquare, Mic, Package, Receipt, Settings2, ShieldCheck, SlidersHorizontal, Smartphone, Star, Tags, ToggleRight, TrendingUp, Trophy,
   UserCog, Users, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -218,6 +218,26 @@ export const PAGES = {
       { id: "owners", label: "Who uses it most", icon: Trophy, what: "The accounts with the most hiring jobs." },
     ],
   },
+  interviews: {
+    path: "/interviews",
+    title: "Interviews",
+    icon: Mic,
+    parts: [
+      {
+        id: "all",
+        label: "All interviews",
+        icon: ListChecks,
+        what: "Every AI interview: scheduled, running or done, and who booked it. Press one to see it.",
+        tips: [
+          "Scheduled: the link works, or opens later. Not taken: the link closed and nobody came.",
+          "No score: it ended, but too little was said to score it, so the recruiter reads it.",
+          "What an interview used is counted from this version on. Older ones say not counted.",
+        ],
+      },
+      { id: "results", label: "Results and cost", icon: BarChart3, what: "How they went, the credits taken, and what the AI and the voice cost us." },
+      { id: "people", label: "Who books them", icon: Trophy, what: "The accounts with the most interviews, and what each one used." },
+    ],
+  },
   activity: {
     path: "/activity",
     title: "Activity",
@@ -274,7 +294,7 @@ export const MENU: { label: string | null; pages: AdminPage[] }[] = [
   { label: null, pages: [PAGES.home] },
   { label: "People", pages: [PAGES.people, PAGES.messages, PAGES.notifications] },
   { label: "Plans and money", pages: [PAGES.plans, PAGES.credits, PAGES.money] },
-  { label: "The app", pages: [PAGES.agent, PAGES.activity, PAGES.security] },
+  { label: "The app", pages: [PAGES.agent, PAGES.interviews, PAGES.activity, PAGES.security] },
 ];
 
 /** One person's page (UserDetail.tsx). */
@@ -305,4 +325,10 @@ export const JOB_PARTS: Part[] = [
   { id: "progress", label: "Progress", icon: MapPin, what: "How far it has got, and how much of its budget is used." },
   { id: "candidates", label: "Candidates", icon: Users, what: "Everyone it found for this job." },
   { id: "log", label: "What it did", icon: History, what: "The last 100 things the agent did, newest first." },
+];
+
+/** One interview (InterviewDetail.tsx). */
+export const INTERVIEW_PARTS: Part[] = [
+  { id: "about", label: "What happened", icon: ListChecks, what: "When it was booked and taken, and how it went." },
+  { id: "used", label: "What it used", icon: Coins, what: "The credits it took, the AI tokens and voice it used, and what that cost us." },
 ];

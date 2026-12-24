@@ -51,6 +51,16 @@ export function Stat({
   );
 }
 
+/** One thing about a person or a record: what it is, and its value. */
+export function Fact({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="px-tile px-4 py-3 text-sm">
+      <dt className="text-xs text-muted-foreground">{k}</dt>
+      <dd className="mt-0.5 break-words font-medium">{v}</dd>
+    </div>
+  );
+}
+
 /** A card with a name. `sub` says what is in it, when the name alone doesn't. */
 export function Section({
   title,

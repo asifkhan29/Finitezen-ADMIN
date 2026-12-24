@@ -157,6 +157,8 @@ export interface PlanView {
   deletable?: boolean;
   /** Lite, Agency Elite or Company: dropped by the pricing sheet. Optional: an older backend. */
   retired?: boolean;
+  /** "monthly", "yearly": Razorpay plans saved here that the server's keys don't know (made in test mode). */
+  razorpayPlansGone?: string[];
   /** Billed yearly ("2 months free"): the year's amount and its Stripe price. Optional: an older backend. */
   yearlyAmountCents?: number | null;
   yearlyStripePriceId?: string | null;
@@ -237,6 +239,7 @@ export type PlanSource = "STRIPE" | "RAZORPAY" | "ADMIN_GRANT" | "LAUNCH_OFFER" 
 export const SOURCE_LABEL: Record<string, string> = {
   STRIPE: "Paying",
   RAZORPAY: "Paying · Razorpay",
+  RAZORPAY_TEST: "Test payment",
   ADMIN_GRANT: "Given by admin",
   LAUNCH_OFFER: "Free first month",
   FREE: "Free",
@@ -262,6 +265,8 @@ export interface SubscriptionRow {
   stripeSubscriptionId: string | null;
   /** Set while they pay through Razorpay (India). */
   razorpaySubscriptionId?: string | null;
+  /** "Paid" in Razorpay's test mode: they have the plan, but no money was taken. */
+  paidInTest?: boolean;
   /** The Stripe or Razorpay subscription they paid through before it ended (null if they never paid). */
   endedSubscriptionId?: string | null;
   adminGrantedAt: string | null;
@@ -507,6 +512,104 @@ export interface JobDetail {
   activity: { at: string | null; action: string; outcome: string | null; summary: string | null; denialCode: string | null; jobCandidateId: string | null }[];
 }
 
+// ── AI interviews ──────────────────────────────────────────────────────
+
+/** WAITING: booked, the link works or opens later. NOT_TAKEN: it closed and nobody came. NO_SCORE: ended without one. */
+export type InterviewState = "WAITING" | "RUNNING" | "DONE" | "NOT_TAKEN" | "NO_SCORE";
+
+/** What one interview used. talk: the interview itself. grade: marking it. */
+export interface InterviewUse {
+  calls: number;
+  tokensIn: number;
+  tokensOut: number;
+  talkCalls: number;
+  talkIn: number;
+  talkOut: number;
+  gradeCalls: number;
+  gradeIn: number;
+  gradeOut: number;
+  spokenChars: number;
+  listenedSeconds: number;
+  aiUsd: number;
+  voiceUsd: number;
+  costUsd: number;
+}
+
+export interface InterviewRow {
+  id: string;
+  state: InterviewState;
+  candidateName: string | null;
+  candidateEmail: string | null;
+  role: string | null;
+  company: string | null;
+  round: string | null;
+  level: string | null;
+  /** AGENT, RECRUITER or ANIE; null when an old booking can't tell. */
+  bookedBy: string | null;
+  jobId: string | null;
+  ownerUserId: string | null;
+  ownerEmail: string | null;
+  bookedAt: string | null;
+  opensAt: string | null;
+  closesAt: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  seconds: number | null;
+  maxMinutes: number | null;
+  questionsAsked: number;
+  maxQuestions: number | null;
+  verdict: "PASS" | "FAIL" | null;
+  score: number | null;
+  /** Null: booked without credits. used is 0 until settled. */
+  credits: { held: number; used: number; back: number; settled: boolean } | null;
+  /** Null: not known (before it was counted, or nobody took it). */
+  use: InterviewUse | null;
+}
+
+export interface InterviewsView {
+  days: number;
+  /** The whole period, whatever is searched for. */
+  totals: {
+    booked: number;
+    waiting: number;
+    running: number;
+    done: number;
+    notTaken: number;
+    noScore: number;
+    passed: number;
+    failed: number;
+    minutes: number;
+    creditsUsed: number;
+    creditsHeld: number;
+    creditsBack: number;
+    /** How many of them have their use counted. */
+    counted: number;
+    calls: number;
+    tokensIn: number;
+    tokensOut: number;
+    aiUsd: number;
+    voiceUsd: number;
+    costUsd: number;
+    bookedBy: Record<string, number>;
+  };
+  rows: InterviewRow[];
+  /** How many match; rows holds the newest 500 of them. */
+  matching: number;
+  /** There are more in the period than are read at once (3,000). */
+  more: boolean;
+  people: { userId: string; email: string | null; booked: number; done: number; minutes: number; creditsUsed: number; tokens: number; costUsd: number }[];
+}
+
+export interface InterviewDetailView {
+  row: InterviewRow;
+  jobTitle: string | null;
+  answers: number;
+  leftThePage: number;
+  reconnects: number;
+  tookOver: number;
+  onPhone: boolean;
+}
+
 /** Which payment services take new purchases (Payments page). */
 export interface PaymentSettingsView {
   /** Razorpay charges India's prices. Off: no new purchases through it. */
@@ -518,6 +621,11 @@ export interface PaymentSettingsView {
   stripeSetUp: boolean;
   updatedAt: string | null;
   updatedBy: string | null;
+  /**
+   * Which Razorpay keys the server has ("LIVE" real money, "TEST" none moves,
+   * null none), and when its last message came or was refused (wrong secret).
+   */
+  razorpay?: { mode: "LIVE" | "TEST" | null; lastEventAt: string | null; lastEvent: string | null; lastRefusedAt: string | null } | null;
   /** Country by country: who would charge each paid plan; canBuy false = no buy buttons there. */
   countries: {
     code: string;
@@ -956,4 +1064,9 @@ export const adminApi = {
   agentJobs: (f: { status?: string; owner?: string; q?: string }) =>
     request<JobRow[]>(`/api/admin/agent/jobs${qs(f)}`),
   agentJob: (jobId: string) => request<JobDetail>(`/api/admin/agent/jobs/${jobId}`),
+
+  // AI interviews
+  interviews: (f: { days: number; state?: string; by?: string; owner?: string; q?: string }) =>
+    request<InterviewsView>(`/api/admin/interviews${qs(f)}`),
+  interview: (id: string) => request<InterviewDetailView>(`/api/admin/interviews/${encodeURIComponent(id)}`),
 };

@@ -403,7 +403,12 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
 function razorpayPlansMissing(p: PlanView): { monthly: boolean; yearly: boolean } {
   const r = p.regionalPrices?.IN;
   if (p.planKey === "FREE" || !r || !r.amountCents || (r.currency || "").toLowerCase() !== "inr") return { monthly: false, yearly: false };
-  return { monthly: !r.razorpayPlanId, yearly: !!r.yearlyAmountCents && !r.yearlyRazorpayPlanId };
+  // One saved here that the server's keys don't know (made in test mode) is as good as none.
+  const gone = p.razorpayPlansGone || [];
+  return {
+    monthly: !r.razorpayPlanId || gone.includes("monthly"),
+    yearly: !!r.yearlyAmountCents && (!r.yearlyRazorpayPlanId || gone.includes("yearly")),
+  };
 }
 
 /** India's prices are before 18% GST; a Razorpay plan charges the price with GST (IndiaGst on the server). */
@@ -534,6 +539,7 @@ function PlanSheet({
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-note px-4 py-3 text-sm" data-razorpay-missing>
             <span className="min-w-0 flex-1 basis-48">
               India can&apos;t pay yet: it needs its Razorpay {missing.monthly && missing.yearly ? "plans" : missing.monthly ? "monthly plan" : "yearly plan"}.
+              {!!p.razorpayPlansGone?.length && " The one saved here was made in test mode, and the live keys don't know it."}
             </span>
             <Btn onClick={onRazorpay}>Make Razorpay plans</Btn>
           </div>

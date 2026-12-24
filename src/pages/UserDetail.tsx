@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Ban, CalendarClock, ChevronLeft, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
-import { CountryPill, initials, Pill, Section } from "@/components/admin/primitives";
+import { CountryPill, Fact, initials, Pill, Section } from "@/components/admin/primitives";
 import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, RETIRED, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import { UserCredits } from "@/components/admin/UserCredits";
@@ -349,7 +349,16 @@ function Done({ o, hr }: { o: AccountOverview; hr: HrDetailResponse | null }) {
           <dl className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
             <Fact k="ANIE chats" v={num(o.anieConversations)} />
             <Fact k="Interview campaigns" v={num(o.interviews?.campaigns)} />
-            <Fact k="Interviews" v={Object.entries(o.interviews?.sessionsByStatus || {}).map(([k, v]) => `${v} ${words(k).toLowerCase()}`).join(", ") || "None"} />
+            <Fact
+              k="Interviews"
+              v={
+                Object.keys(o.interviews?.sessionsByStatus || {}).length === 0 ? "None" : (
+                  <Link to={`/interviews?owner=${encodeURIComponent(o.account.userId)}`} className="hover:underline">
+                    {Object.entries(o.interviews.sessionsByStatus).map(([k, v]) => `${v} ${words(k).toLowerCase()}`).join(", ")}
+                  </Link>
+                )
+              }
+            />
             <Fact k="CVs saved" v={Object.entries(o.resumesBySource || {}).map(([k, v]) => `${num(v)} ${words(k).toLowerCase()}`).join(", ") || "None"} />
             {hr && <Fact k="Emails sent so far" v={num(hr.stats.lifetimeEmailsSent)} />}
             <Fact k="Privacy terms" v={o.account.policyVersion ? `Accepted ${o.account.policyVersion}, ${fmtDay(o.account.policyAcceptedAt)}` : "Not accepted yet"} />
@@ -414,15 +423,6 @@ function History({ o }: { o: AccountOverview }) {
   );
 }
 
-function Fact({ k, v }: { k: string; v: React.ReactNode }) {
-  return (
-    <div className="px-tile px-4 py-3 text-sm">
-      <dt className="text-xs text-muted-foreground">{k}</dt>
-      <dd className="mt-0.5 break-words font-medium">{v}</dd>
-    </div>
-  );
-}
-
 function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
   if (!sub) return <p className="text-sm text-muted-foreground">No subscription record — they're on Free.</p>;
   const explain: Record<string, string> = {
@@ -438,7 +438,7 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-2xl font-semibold tracking-[-0.03em]">{PLAN_LABEL[planCodeOf(sub.planKey)] || sub.planName || sub.planKey}</span>
-        <SourcePill source={sub.source} />
+        <SourcePill source={sub.source} test={sub.paidInTest} />
         {tester && <Pill tone="warn">Test user</Pill>}
         {sub.cancelAtPeriodEnd && <Pill tone="warn">Cancels at period end</Pill>}
         {!sub.entitled && planCodeOf(sub.planKey) !== "FREE" && <Pill tone="bad">Not active</Pill>}
@@ -454,7 +454,9 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
         <p>
           {tester
             ? "A test user: every limit at its highest and the features still in testing (global search). Only admins switch it on or off; off moves them to Free, with no email."
-            : explain[sub.source] || ""}
+            : sub.paidInTest
+              ? "They bought this plan while Razorpay was in test mode, so no money was taken. They keep it until you end it, but its monthly credits don't come again until they pay for real or you give them a plan. They can buy any plan themselves."
+              : explain[sub.source] || ""}
           {paidBefore && " They paid before; that subscription has ended, so nothing stops a new plan."}
         </p>
       </Explain>
@@ -466,7 +468,7 @@ function PlanActions({ sub, onPick }: { sub: SubscriptionRow | null; onPick: (p:
   const source = sub?.source || "FREE";
   const tester = isTester(sub);
   const endPaid = (
-    <Btn tone="danger" onClick={() => onPick("endPaid")}><Undo2 className="h-4 w-4" aria-hidden /> End now / refund</Btn>
+    <Btn tone="danger" onClick={() => onPick("endPaid")}><Undo2 className="h-4 w-4" aria-hidden /> {sub?.paidInTest ? "End now" : "End now / refund"}</Btn>
   );
   if (source === "RAZORPAY") {
     return sub?.cancelAtPeriodEnd ? (
