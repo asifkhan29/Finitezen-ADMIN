@@ -82,8 +82,11 @@ export const PAGES = {
         id: "support",
         label: "Help requests",
         icon: LifeBuoy,
-        what: "People who asked for help. Reply by email, then mark it resolved.",
-        tips: ["Mark a request resolved once you've helped, so the list shows only who is still waiting."],
+        what: "People who asked for help. Write or call them, and move each one from Pending to Working to Done.",
+        tips: [
+          "Working tells the others someone is on it. Done takes it off the waiting list; you can move it back.",
+          "Screenshots open when you press them, so the list stays quick.",
+        ],
       },
       { id: "feedback", label: "Feedback", icon: Star, what: "Stars and comments people left about the app." },
       {

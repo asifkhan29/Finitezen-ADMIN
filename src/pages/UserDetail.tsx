@@ -153,7 +153,9 @@ export function UserDetail() {
                         <span className="flex flex-wrap items-center gap-2">
                           <Pill tone={isFeedback ? "muted" : "info"}>{isFeedback ? "Feedback" : "Help request"}</Pill>
                           {isFeedback && <span>{f.rating ? `${"★".repeat(f.rating)}${"☆".repeat(5 - f.rating)}` : "No rating"}, {f.source === "LOGOUT" ? "when signing out" : "from the Feedback page"}</span>}
-                          {f.status === "Resolved" && <span>resolved</span>}
+                          {f.status === "Resolved" && <span>{isFeedback ? "read" : "done"}</span>}
+                          {f.status === "Working" && <span>being worked on</span>}
+                          {f.phone && <a href={`tel:${f.phone}`} className="hover:underline">{f.phone}</a>}
                         </span>
                         <span>{fmtDay(f.createdAt)}</span>
                       </div>

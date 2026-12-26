@@ -44,7 +44,7 @@ export function AgentJob() {
       stats={[
         { label: "Started", value: fmtDay(j.createdAt), sub: j.completedAt ? `finished ${fmtDay(j.completedAt)}` : `last change ${fmtDay(j.updatedAt)}` },
         { label: "Candidates", value: num(j.candidates) },
-        { label: "Emails sent", value: num(j.outreachSpent), sub: `of ${num(j.outreachGranted)} allowed` },
+        { label: "Emails sent", value: num(j.outreachSpent), sub: j.paidInCredits ? "paid from their credits" : `of ${num(j.outreachGranted)} allowed` },
         { label: "AI cost", value: `$${(j.estimatedAiCostUsd || 0).toFixed(2)}`, sub: "an estimate" },
       ]}
       parts={JOB_PARTS}
@@ -66,11 +66,22 @@ export function AgentJob() {
               <div className="p-4 sm:p-5"><Bars data={j.candidatesByStage} order={Object.keys(j.candidatesByStage)} empty="No candidates yet." /></div>
             </Section>
             <Section title="How much is used">
-              <div className="space-y-5 p-4 sm:p-5">
-                <UsageBar label="Emails" used={j.outreachSpent} max={j.outreachGranted} />
-                <UsageBar label="Interviews" used={j.interviewsSpent} max={j.interviewsGranted} />
-                <div className="tech"><UsageBar label="AI work (tokens)" used={j.tokensSpent} max={j.tokensGranted} /></div>
-              </div>
+              {j.paidInCredits ? (
+                <div className="p-4 sm:p-5">
+                  <dl className="space-y-3 text-sm">
+                    <Used label="Emails sent" value={num(j.outreachSpent)} />
+                    <Used label="Interviews booked" value={num(j.interviewsSpent)} />
+                    <div className="tech"><Used label="AI work (tokens)" value={num(j.tokensSpent)} /></div>
+                  </dl>
+                  <p className="mt-4 text-[13px] text-muted-foreground">No fixed number: each one is paid from the owner&apos;s credits, and the job pauses when they run out.</p>
+                </div>
+              ) : (
+                <div className="space-y-5 p-4 sm:p-5">
+                  <UsageBar label="Emails" used={j.outreachSpent} max={j.outreachGranted} />
+                  <UsageBar label="Interviews" used={j.interviewsSpent} max={j.interviewsGranted} />
+                  <div className="tech"><UsageBar label="AI work (tokens)" used={j.tokensSpent} max={j.tokensGranted} /></div>
+                </div>
+              )}
             </Section>
           </div>
         </>
@@ -98,6 +109,15 @@ export function AgentJob() {
         </Section>
       )}
     </PageFrame>
+  );
+}
+
+function Used({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold tabular-nums">{value}</dd>
+    </div>
   );
 }
 

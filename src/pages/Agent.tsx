@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Pill, SearchInput, Section, Stat } from "@/components/admin/primitives";
-import { adminApi } from "@/components/admin/api/adminApi";
+import { adminApi, type JobRow } from "@/components/admin/api/adminApi";
 import { Bars, countryName, DataTable, DAYS_OPTIONS, ErrorBox, fmtDay, jobStatusName, Loading, num, Toolbar, useLoad, words } from "@/components/admin/kit";
 import { Page } from "@/components/admin/page";
 import { PAGES } from "@/components/admin/pages";
@@ -15,6 +15,11 @@ export function jobTone(status: string): "ok" | "warn" | "bad" | "info" | "muted
   if (status === "FAILED") return "bad";
   if (status === "COMPLETED") return "info";
   return "muted";
+}
+
+/** "4", or "4 of 150" while credits are off and the plan's number holds (JobRow.paidInCredits). */
+export function used(j: Pick<JobRow, "paidInCredits">, spent: number, granted: number): string {
+  return j.paidInCredits ? num(spent) : `${num(spent)} of ${num(granted)}`;
 }
 
 /** The hiring agent across every account: its jobs, what it got done, and what it cost. */
@@ -131,8 +136,8 @@ function Jobs({ byStatus, total }: { byStatus?: Record<string, number>; total?: 
                 ),
               },
               { label: "Candidates", right: true, cell: (j) => num(j.candidates) },
-              { label: "Emails", right: true, cell: (j) => <span className="whitespace-nowrap">{num(j.outreachSpent)} of {num(j.outreachGranted)}</span> },
-              { label: "Interviews", right: true, cell: (j) => <span className="whitespace-nowrap">{num(j.interviewsSpent)} of {num(j.interviewsGranted)}</span> },
+              { label: "Emails sent", right: true, cell: (j) => <span className="whitespace-nowrap">{used(j, j.outreachSpent, j.outreachGranted)}</span> },
+              { label: "Interviews booked", right: true, cell: (j) => <span className="whitespace-nowrap">{used(j, j.interviewsSpent, j.interviewsGranted)}</span> },
               { label: "Started", cell: (j) => <span className="whitespace-nowrap">{fmtDay(j.createdAt)}</span> },
             ]}
           />

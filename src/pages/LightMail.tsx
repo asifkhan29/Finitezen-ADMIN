@@ -129,6 +129,18 @@ export function LightMail() {
                 ? "The Google keys are on the server. This page can't look inside Google Cloud, so check these there:"
                 : "The Google keys aren't on the server yet (google.client.id and google.client.secret). Then, in Google Cloud:"}
             </p>
+            {data.googleClient === "HALF" ? (
+              <p className="text-amber-700 dark:text-amber-300">
+                Only one of <b className="font-semibold">light.google.client-id</b> and <b className="font-semibold">light.google.client-secret</b> is
+                set on the server, so sign-in&apos;s Google client is used here too. Set both.
+              </p>
+            ) : data.googleClient ? (
+              <p>
+                {data.googleClient === "SEPARATE"
+                  ? "Gmail has its own Google client, apart from the one people sign in with."
+                  : "Gmail uses the same Google client as sign-in. To keep them apart, set light.google.client-id and light.google.client-secret on the server."}
+              </p>
+            ) : null}
             <ul className="list-disc space-y-1.5 pl-5">
               <li>Turn on the “Gmail API” for the project.</li>
               <li>

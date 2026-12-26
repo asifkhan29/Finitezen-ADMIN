@@ -411,7 +411,7 @@ export interface UsageStatus {
   interviewSchedule?: Metric;
   jobsThisMonth?: number;
   jobsPerMonth?: number;
-  /** Growth and Agency on credits: no number of roles a month; jobsPerMonth isn't a limit then. */
+  /** The paid plans on credits: no number of roles a month; jobsPerMonth isn't a limit then. */
   jobsNoMonthlyLimit?: boolean;
   jobsRunning?: number;
   maxConcurrentJobs?: number;
@@ -429,7 +429,7 @@ export interface AccountOverview {
   resumesBySource: Record<string, number>;
   /** light: the free one. paused: their plan ended, so it was removed at Nylas. */
   mailboxes: { email: string; active: boolean; light?: boolean; paused?: boolean; connectedAt: string | null }[];
-  feedback: { rating: number | null; message: string | null; source: string | null; createdAt: string | null; status?: string | null }[];
+  feedback: { rating: number | null; message: string | null; source: string | null; createdAt: string | null; status?: string | null; phone?: string | null }[];
   recentSignIns: SignIn[];
   history: HistoryEntry[];
 }
@@ -490,6 +490,11 @@ export interface JobRow {
   estimatedAiCostUsd: number;
   candidates: number;
   candidatesByStage: Record<string, number>;
+  /**
+   * The owner's credits pay for each email and interview, so the ...Granted numbers are no
+   * limit: show what was sent, not "0 of 3,600". Missing from a server not updated yet.
+   */
+  paidInCredits?: boolean;
 }
 
 export interface CandidateRow {
