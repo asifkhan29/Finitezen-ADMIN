@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, Check, Mail, Pencil, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Bell, Check, Mail, Megaphone, Pencil, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 
 import { Pill, Section } from "@/components/admin/primitives";
 import {
@@ -314,7 +314,7 @@ function summary(row: NotificationRow, s: NotificationSetting, audiences: string
   return `${how}, ${who}, ${when}.`;
 }
 
-const EMPTY_DRAFT: AnnouncementDraft = { title: "", body: "", link: "", action: "", inApp: true, email: false, audience: [] };
+const EMPTY_DRAFT: AnnouncementDraft = { title: "", body: "", link: "", action: "", inApp: true, email: false, audience: [], news: true };
 
 const STATUS_PILL: Record<Announcement["status"], { tone: "muted" | "ok" | "warn" | "bad" | "info"; label: string }> = {
   DRAFT: { tone: "muted", label: "Draft" },
@@ -346,12 +346,14 @@ function Editor({
           inApp: start.inApp,
           email: start.email,
           audience: start.audience,
+          news: !!start.news,
         }
       : EMPTY_DRAFT,
   );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [reach, setReach] = useState<number | null>(null);
+  const [newsOff, setNewsOff] = useState(0);
   const set = (patch: Partial<AnnouncementDraft>) => setD((p) => ({ ...p, ...patch }));
   const audienceKey = d.audience.join(",");
 
@@ -361,7 +363,11 @@ function Editor({
     setReach(null);
     adminApi
       .announcementRecipients(d.audience)
-      .then((r) => live && setReach(r.people))
+      .then((r) => {
+        if (!live) return;
+        setReach(r.people);
+        setNewsOff(r.newsOff ?? 0);
+      })
       .catch(() => live && setReach(null));
     return () => {
       live = false;
@@ -449,10 +455,23 @@ function Editor({
             <div className="flex flex-wrap items-center gap-2">
               <Toggle on={d.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-4 w-4" aria-hidden />} />
               <Toggle on={d.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-4 w-4" aria-hidden />} />
+              {d.email && (
+                <Toggle on={d.news} onChange={(v) => set({ news: v })} label="Product news" icon={<Megaphone className="h-4 w-4" aria-hidden />} />
+              )}
             </div>
+            {d.email && (
+              <p className="text-xs text-muted-foreground">
+                {d.news
+                  ? "Product news: the email ends with a link to turn news emails off, and skips people who did. Their bell still gets it."
+                  : "Not news (an account or service notice): the email goes to everyone picked, with no off link."}
+              </p>
+            )}
             <AudiencePills audiences={audiences} value={d.audience} onChange={(audience) => set({ audience })} />
             <p className="text-xs text-muted-foreground">
               {reach == null ? "Counting who it reaches…" : `Reaches ${num(reach)} ${reach === 1 ? "person" : "people"} now (verified accounts, not suspended).`}
+              {reach != null && d.email && d.news && newsOff > 0
+                ? ` ${num(newsOff)} of them turned news emails off and get the bell only.`
+                : ""}
             </p>
           </>
         )}
@@ -477,6 +496,7 @@ function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast
   const [sending, setSending] = useState<Announcement | null>(null);
   const [deleting, setDeleting] = useState<Announcement | null>(null);
   const [reach, setReach] = useState<number | null>(null);
+  const [newsOff, setNewsOff] = useState(0);
   const [show, setShow] = useState("all");
 
   // While one is sending, look again every few seconds.
@@ -491,7 +511,14 @@ function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast
   useEffect(() => {
     if (!sending) return;
     setReach(null);
-    adminApi.announcementRecipients(sending.audience).then((r) => setReach(r.people)).catch(() => setReach(null));
+    setNewsOff(0);
+    adminApi
+      .announcementRecipients(sending.audience)
+      .then((r) => {
+        setReach(r.people);
+        setNewsOff(r.newsOff ?? 0);
+      })
+      .catch(() => setReach(null));
   }, [sending]);
 
   const all = data ?? [];
@@ -541,8 +568,9 @@ function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast
               <p className="text-[13px] text-muted-foreground">
                 {audienceText(a.audience)}, {a.inApp && a.email ? "bell and email" : a.inApp ? "bell" : "email"}
                 {a.link ? `, opens ${a.link}` : ""}.{" "}
+                {a.email && a.news ? "Product news. " : ""}
                 {a.status === "SENT" || a.status === "FAILED"
-                  ? `${num(a.inAppCount)} in the bell and ${num(a.emailCount)} emails${a.sentAt ? `, ${fmtDate(a.sentAt)}` : ""}.`
+                  ? `${num(a.inAppCount)} in the bell and ${num(a.emailCount)} emails${a.emailOffCount ? ` (${num(a.emailOffCount)} had news emails off)` : ""}${a.sentAt ? `, ${fmtDate(a.sentAt)}` : ""}.`
                   : a.status === "SENDING"
                     ? `Sending, ${num(a.inAppCount)} so far.`
                     : `Written ${fmtDate(a.createdAt)}${a.createdBy ? ` by ${a.createdBy}` : ""}.`}
@@ -588,6 +616,9 @@ function OwnNotifications({ audiences, onToast }: { audiences: string[]; onToast
               {reach == null ? "…" : `${num(reach)} ${reach === 1 ? "person" : "people"}`} (
               {audienceText(sending.audience).toLowerCase()}){sending.inApp ? ", in their bell" : ""}
               {sending.email ? `${sending.inApp ? " and" : ""} by email` : ""}. It goes once.
+              {sending.email && sending.news && newsOff > 0
+                ? ` ${num(newsOff)} of them turned news emails off, so they get no email.`
+                : ""}
               {sending.email ? " Emails can't be taken back after they're sent." : ""}
             </>
           }

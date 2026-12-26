@@ -890,6 +890,8 @@ export type Announcement = {
   email: boolean;
   /** FREE, STARTER, GROWTH, AGENCY, TESTERS; empty for everyone. */
   audience: string[];
+  /** Product news: the email has an off line and skips people who turned news emails off (their bell still gets it). */
+  news: boolean;
   status: AnnouncementStatus;
   createdAt: string;
   createdBy: string | null;
@@ -899,9 +901,11 @@ export type Announcement = {
   sentBy: string | null;
   inAppCount: number;
   emailCount: number;
+  /** News only: left out of the email because they turned news emails off. */
+  emailOffCount?: number;
   error: string | null;
 };
-export type AnnouncementDraft = Pick<Announcement, "title" | "body" | "link" | "action" | "inApp" | "email" | "audience">;
+export type AnnouncementDraft = Pick<Announcement, "title" | "body" | "link" | "action" | "inApp" | "email" | "audience" | "news">;
 
 // ── the panel's own security ───────────────────────────────────────────
 
@@ -954,7 +958,7 @@ export const adminApi = {
     request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "DELETE" }),
   announcements: () => request<Announcement[]>("/api/admin/announcements"),
   announcementRecipients: (audience: string[]) =>
-    request<{ people: number }>(
+    request<{ people: number; newsOff?: number }>(
       `/api/admin/announcements/recipients${audience.length ? `?${audience.map((a) => `audience=${encodeURIComponent(a)}`).join("&")}` : ""}`,
     ),
   createAnnouncement: (d: AnnouncementDraft) =>
