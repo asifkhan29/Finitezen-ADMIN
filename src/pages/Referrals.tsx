@@ -18,7 +18,7 @@ import {
 type NumberKey = "credits" | "maxPeople" | "days" | "freePerDevice" | "freePerNetwork";
 
 const REFER_FIELDS: { key: NumberKey; label: string; help: string; max: number }[] = [
-  { key: "credits", label: "Credits for each friend", help: "Given when the friend signs in for the first time.", max: 10_000 },
+  { key: "credits", label: "Credits for each friend", help: "Given after the friend finishes their profile and their free trial (the profile bonus) and has used FiniteZen.", max: 10_000 },
   { key: "maxPeople", label: "Friends per person", help: "After this many, more friends give nothing.", max: 1_000 },
   { key: "days", label: "Days the credits last", help: "0 = they don't run out.", max: 3_650 },
 ];
