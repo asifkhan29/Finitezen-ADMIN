@@ -878,6 +878,18 @@ export type NotificationRow = {
 };
 export type NotificationsView = { types: NotificationRow[]; audiences: string[] };
 
+/** One email of the free trial's journey, with how many went and how many of those people then did it. */
+export type TrialEmailRow = {
+  step: string;
+  label: string;
+  when: string;
+  /** What "did it" means: "searched", "chose a plan". */
+  did: string;
+  subject: string;
+  sent: number;
+  done: number;
+};
+
 /** A notification the admin wrote (Admin → Notifications → Your notifications). */
 export type AnnouncementStatus = "DRAFT" | "SENDING" | "SENT" | "FAILED";
 export type Announcement = {
@@ -956,6 +968,9 @@ export const adminApi = {
     request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "PUT", ...json(s) }),
   resetNotification: (type: string) =>
     request<NotificationSetting>(`/api/admin/notifications/${encodeURIComponent(type)}`, { method: "DELETE" }),
+  trialEmails: () => request<TrialEmailRow[]>("/api/admin/trial-emails"),
+  /** The email as it is sent: a whole HTML page. */
+  trialEmailPreview: (step: string) => request<string>(`/api/admin/trial-emails/${encodeURIComponent(step)}/preview`),
   announcements: () => request<Announcement[]>("/api/admin/announcements"),
   announcementRecipients: (audience: string[]) =>
     request<{ people: number; newsOff?: number }>(

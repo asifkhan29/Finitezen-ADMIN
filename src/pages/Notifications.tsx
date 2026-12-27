@@ -8,6 +8,7 @@ import {
   type AnnouncementDraft,
   type NotificationRow,
   type NotificationSetting,
+  type TrialEmailRow,
 } from "@/components/admin/api/adminApi";
 import {
   Btn,
@@ -312,6 +313,68 @@ function summary(row: NotificationRow, s: NotificationSetting, audiences: string
         : `at most once every ${s.everyHours} hours`
       : "every time it happens";
   return `${how}, ${who}, ${when}.`;
+}
+
+/**
+ * The free trial's emails: each one, when it goes, how many went and how many
+ * of those people then did what it was about. "Then", not "because of it".
+ */
+function TrialEmails({ on }: { on: boolean }) {
+  const { data, error, loading, reload } = useLoad(() => adminApi.trialEmails(), []);
+  const [open, setOpen] = useState<TrialEmailRow | null>(null);
+  return (
+    <Section
+      title="Free trial emails"
+      sub={
+        on
+          ? "On. Each goes once, at most one a day, in the person's own morning, and never for something already done."
+          : "Off. Read each one here first, then turn on Email for \"Free trial emails\" under Staying in touch."
+      }
+    >
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <div className="p-4">
+          <ErrorBox message={error} onRetry={reload} />
+        </div>
+      ) : (
+        <ul className="divide-y" data-trial-emails>
+          {(data ?? []).map((r) => (
+            <li key={r.step} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="font-semibold">{r.subject}</p>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">{r.when}</p>
+              </div>
+              <p className="text-[13px] text-muted-foreground">
+                {r.sent === 0
+                  ? "None sent yet"
+                  : `${num(r.sent)} sent, ${num(r.done)} then ${r.did} (${Math.round((100 * r.done) / r.sent)}%)`}
+              </p>
+              <Btn onClick={() => setOpen(r)}>Read it</Btn>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && <TrialEmailPreview row={open} onClose={() => setOpen(null)} />}
+    </Section>
+  );
+}
+
+function TrialEmailPreview({ row, onClose }: { row: TrialEmailRow; onClose: () => void }) {
+  const { data, error, loading, reload } = useLoad(() => adminApi.trialEmailPreview(row.step), [row.step]);
+  return (
+    <Dialog title={row.subject} onClose={onClose} wide>
+      <p className="mb-3 text-[13px] text-muted-foreground">With a made-up person's name and numbers.</p>
+      {loading ? (
+        <Loading />
+      ) : error || typeof data !== "string" ? (
+        <ErrorBox message={error ?? "Couldn't load it."} onRetry={reload} />
+      ) : (
+        // No scripts, no links out of the frame: it is only looked at.
+        <iframe title={row.subject} srcDoc={data} sandbox="" className="h-[60vh] w-full rounded-xl border bg-white" />
+      )}
+    </Dialog>
+  );
 }
 
 const EMPTY_DRAFT: AnnouncementDraft = { title: "", body: "", link: "", action: "", inApp: true, email: false, audience: [], news: true };
@@ -674,6 +737,9 @@ function Automatic({ types, audiences, onToast }: { types: NotificationRow[]; au
           ))}
         </div>
       </Section>
+      {rows.some((r) => r.type === "TRIAL_JOURNEY") && (
+        <TrialEmails on={rows.some((r) => r.type === "TRIAL_JOURNEY" && r.setting.email)} />
+      )}
     </>
   );
 }
