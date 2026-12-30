@@ -85,14 +85,17 @@ export function PageFrame({ icon: Icon, avatar, title, meta, back, side, stats, 
         )}
       </header>
 
-      <PartStrip
-        label="Parts of this page"
-        value={part.id}
-        onChange={onTab}
-        items={parts.map((p) => ({ value: p.id, label: p.label, icon: p.icon, ...marks?.[p.id] }))}
-      />
+      {/* A page with one part has nothing to choose. */}
+      {parts.length > 1 && (
+        <PartStrip
+          label="Parts of this page"
+          value={part.id}
+          onChange={onTab}
+          items={parts.map((p) => ({ value: p.id, label: p.label, icon: p.icon, ...marks?.[p.id] }))}
+        />
+      )}
 
-      <div key={part.id} role="tabpanel" aria-labelledby={`part-${part.id}`} className="px-in space-y-4" data-part={part.id}>
+      <div key={part.id} role={parts.length > 1 ? "tabpanel" : undefined} aria-labelledby={parts.length > 1 ? `part-${part.id}` : undefined} className="px-in space-y-4" data-part={part.id}>
         {children}
       </div>
     </div>

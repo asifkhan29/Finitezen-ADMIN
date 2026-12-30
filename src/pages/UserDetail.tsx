@@ -363,6 +363,7 @@ function Done({ o, hr }: { o: AccountOverview; hr: HrDetailResponse | null }) {
             />
             <Fact k="CVs saved" v={Object.entries(o.resumesBySource || {}).map(([k, v]) => `${num(v)} ${words(k).toLowerCase()}`).join(", ") || "None"} />
             {hr && <Fact k="Emails sent so far" v={num(hr.stats.lifetimeEmailsSent)} />}
+            <Fact k="Came from" v={o.cameFrom || "Not known"} />
             <Fact k="Privacy terms" v={o.account.policyVersion ? `Accepted ${o.account.policyVersion}, ${fmtDay(o.account.policyAcceptedAt)}` : "Not accepted yet"} />
           </dl>
         </Section>

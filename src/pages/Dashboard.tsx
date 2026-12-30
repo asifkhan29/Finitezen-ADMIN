@@ -10,6 +10,8 @@ import { Bars, DAYS_OPTIONS, DayColumns, Empty, ErrorBox, fromNow, Loading, mone
 import { Page } from "@/components/admin/page";
 import { PAGES } from "@/components/admin/pages";
 import { Choices } from "@/components/admin/strip";
+import { Visitors } from "./Visitors";
+import { WhoDidWhat } from "./WhoDidWhat";
 
 type Metrics = DashboardMetricsResponse & {
   freelancerUsers?: number;
@@ -93,6 +95,8 @@ export function Dashboard() {
         ]}
         show={{
           today: needsNumbers(() => <NeedsALook todos={list} checking={checking} />),
+          did: <WhoDidWhat />,
+          from: <Visitors />,
           visits: (
             <>
               {period}

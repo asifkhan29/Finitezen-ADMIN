@@ -38,6 +38,17 @@ export function HiringNeeds() {
       {error && <ErrorBox message={error} onRetry={reload} />}
 
       <div className={`space-y-4 transition-opacity ${loading ? "opacity-50" : ""}`} aria-busy={loading}>
+        {(data.heardFrom ?? []).some((h) => h.people > 0) && (
+          <Section title="How they heard about FiniteZen">
+            <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              {[...(data.heardFrom ?? [])].filter((h) => h.people > 0).sort((a, b) => b.people - a.people).map((h) => (
+                <li key={h.key}>
+                  {h.label} <span className="font-semibold tabular-nums">{h.people}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
         {data.answers.length === 0 ? (
           <Section title="Answers"><Empty>No answers here yet.</Empty></Section>
         ) : (
@@ -52,7 +63,7 @@ export function HiringNeeds() {
                   <Link to={`/users/${a.userId}`} className="text-sm font-semibold text-primary hover:underline">
                     {a.name || a.email || "Open their account"}
                   </Link>
-                  <span>{[a.role, a.company, a.hiringCountries && `hires for ${a.hiringCountries}`].filter(Boolean).join(" · ")}</span>
+                  <span>{[a.role, a.company, a.hiringCountries && `hires for ${a.hiringCountries}`, a.heardFrom && `heard from: ${a.heardFrom}`].filter(Boolean).join(" · ")}</span>
                 </div>
               </li>
             ))}

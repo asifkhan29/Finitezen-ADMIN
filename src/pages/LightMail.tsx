@@ -6,13 +6,14 @@ import { Btn, Confirm, ErrorBox, fmtDate, fromNow, Loading, num, useLoad, useToa
 import { Explain } from "@/components/admin/guide";
 import { Choices } from "@/components/admin/strip";
 
-/* LIGHT MAILBOX: the free mailbox. Everyone gets an address of ours for CVs,
-   and can send from their own Gmail. Three things have to be ready before it
+/* LIGHT MAILBOX: the mailbox of the 7-day free trial. They send from their own
+   Gmail and get an address of ours for CVs; it ends by itself with the trial,
+   and paid plans have full mailboxes instead. Three things have to be ready before it
    works (the domain's mail, Brevo, Google), so this page checks each one and
    says what to do. Nobody sees any of it until the switches below are on. */
 
 const WHO: { value: Open; label: string; icon: typeof Radio }[] = [
-  { value: "ON", label: "Everyone", icon: Radio },
+  { value: "ON", label: "Everyone in the trial", icon: Radio },
   { value: "TEST", label: "Test users only", icon: FlaskConical },
   { value: "OFF", label: "Nobody", icon: Power },
 ];
@@ -52,10 +53,14 @@ export function LightMail() {
     <>
       <Explain title="What a light mailbox is">
         <p>
-          Everyone, also on Free, gets their own address like name@{data.domain}. Every CV sent or forwarded to it is saved.
-          They can also connect their Gmail, so their emails go out from it. We can&apos;t read that Gmail.
+          Only for people in their 7-day free trial. They connect their Gmail with one press, so their emails, interview
+          invites and the hiring agent go out from it. We can&apos;t read that Gmail. They also get an address like name@{data.domain}:
+          every CV sent or forwarded to it is saved.
         </p>
-        <p>It costs us nothing per person. A full mailbox (their own inbox, read by us) comes with the paid plans.</p>
+        <p>
+          When the trial ends it disconnects by itself, and they see that it was connected and isn&apos;t in use. On a paid plan
+          there is no light mailbox: they connect their own full one. It costs us nothing per person.
+        </p>
       </Explain>
 
       <div className="px-card grid grid-cols-1 gap-3 p-4 sm:grid-cols-3 sm:p-5">
@@ -124,23 +129,29 @@ export function LightMail() {
           </Step>
 
           <Step n={3} ok={data.googleKeys ? null : false} title="Let people send from their Gmail">
-            <p>
-              {data.googleKeys
-                ? "The Google keys are on the server. This page can't look inside Google Cloud, so check these there:"
-                : "The Google keys aren't on the server yet (google.client.id and google.client.secret). Then, in Google Cloud:"}
-            </p>
-            {data.googleClient === "HALF" ? (
-              <p className="text-amber-700 dark:text-amber-300">
-                Only one of <b className="font-semibold">light.google.client-id</b> and <b className="font-semibold">light.google.client-secret</b> is
-                set on the server, so sign-in&apos;s Google client is used here too. Set both.
-              </p>
-            ) : data.googleClient ? (
-              <p>
-                {data.googleClient === "SEPARATE"
-                  ? "Gmail has its own Google client, apart from the one people sign in with."
-                  : "Gmail uses the same Google client as sign-in. To keep them apart, set light.google.client-id and light.google.client-secret on the server."}
-              </p>
-            ) : null}
+            {data.googleKeys ? (
+              <p>The Google keys are on the server. This page can&apos;t look inside Google Cloud, so check these there:</p>
+            ) : (
+              <>
+                <p>
+                  Make a new project in Google Cloud, only for this. Don&apos;t use the one people sign in with: Google checks a
+                  project that sends emails, and sign-in must not wait for that. Make an OAuth client (Web application) in it, and
+                  put its two values on the server:
+                </p>
+                <div className="grid gap-2">
+                  <div className="px-tile flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3 py-2.5 text-[13px]">
+                    <Bit k="Client ID" v="LIGHT_GOOGLE_CLIENT_ID" copy />
+                  </div>
+                  <div className="px-tile flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3 py-2.5 text-[13px]">
+                    <Bit k="Client secret" v="LIGHT_GOOGLE_CLIENT_SECRET" copy />
+                  </div>
+                </div>
+                {data.googleClient === "HALF" && (
+                  <p className="text-amber-700 dark:text-amber-300">Only one of the two is on the server. Set both, then restart it.</p>
+                )}
+                <p>In the same Google project:</p>
+              </>
+            )}
             <ul className="list-disc space-y-1.5 pl-5">
               <li>Turn on the “Gmail API” for the project.</li>
               <li>
@@ -155,18 +166,18 @@ export function LightMail() {
         </ol>
       </Section>
 
-      <Section title="Who can use it" sub="Try it with a test user first, then open it to everyone. A change applies within 15 seconds.">
+      <Section title="Who can use it" sub="Try it with a test user first, then open it to everyone in their free trial. A change applies within 15 seconds.">
         <div className="grid gap-6 p-4 sm:p-5">
           <Switchable
             title="CV addresses"
-            about="People get their own address, and the CVs sent to it are saved."
+            about="People in the trial get their own address, and the CVs sent to it are saved."
             now={data.receiving}
             warn={data.receiving !== "OFF" && !canReceive ? "Steps 1 and 2 aren't finished, so CVs sent to these addresses get lost." : null}
             onPick={(to) => setAsking({ what: "receiving", to })}
           />
           <Switchable
             title="Sending from Gmail"
-            about="People can connect their Gmail, so their emails go out from it."
+            about="People in the trial can connect their Gmail, so their emails go out from it. The app then says so everywhere."
             now={data.gmail}
             warn={data.gmail !== "OFF" && !data.googleKeys ? "The Google keys aren't on the server, so nobody sees it yet." : null}
             onPick={(to) => setAsking({ what: "gmail", to })}
@@ -177,7 +188,7 @@ export function LightMail() {
       {asking && (
         <Confirm
           title={`${asking.what === "receiving" ? "CV addresses" : "Sending from Gmail"}: ${whoName(asking.to).toLowerCase()}?`}
-          confirmLabel={asking.to === "ON" ? "Open to everyone" : asking.to === "TEST" ? "Test users only" : "Switch it off"}
+          confirmLabel={asking.to === "ON" ? "Open it" : asking.to === "TEST" ? "Test users only" : "Switch it off"}
           danger={asking.to === "OFF" || (asking.what === "receiving" && !canReceive)}
           body={consequence(asking.what, asking.to, canReceive)}
           onConfirm={() =>
@@ -201,7 +212,7 @@ function consequence(what: "receiving" | "gmail", to: Open, canReceive: boolean)
       : "Nobody can connect a Gmail any more. The ones already connected keep sending.";
   }
   const lost = what === "receiving" && to === "TEST" ? " Everyone else's address stops working, if they already had one." : "";
-  const who = to === "ON" ? "Everyone sees it on their Mailboxes page, on every plan." : `Only test users see it on their Mailboxes page.${lost}`;
+  const who = to === "ON" ? "Everyone in their 7-day free trial sees it on their Mailboxes page. Paid plans never do." : `Only test users see it on their Mailboxes page.${lost}`;
   return what === "receiving" && !canReceive
     ? `${who} Steps 1 and 2 aren't finished yet: until they are, CVs sent to these addresses get lost.`
     : who;

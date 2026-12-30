@@ -11,6 +11,8 @@ export interface OnboardingAnswer {
   hiringProblems: string | null;
   /** "India, Saudi Arabia": the countries they hire for. Older servers send none. */
   hiringCountries?: string | null;
+  /** "LinkedIn post": how they heard about us. Null when they weren't asked. */
+  heardFrom?: string | null;
   at: string | null;
 }
 
@@ -26,6 +28,8 @@ export interface OnboardingAnswers {
   total: number;
   page: number;
   pageSize: number;
+  /** Where people heard about us, all of them. Older servers send none. */
+  heardFrom?: OnboardingIndustry[];
 }
 
 export const adminOnboardingApi = {

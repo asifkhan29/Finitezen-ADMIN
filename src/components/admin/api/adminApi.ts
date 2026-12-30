@@ -422,6 +422,8 @@ export interface AccountOverview {
   account: Registration;
   subscription: SubscriptionRow | null;
   usage: UsageStatus | null;
+  /** What brought them, in words; null when it isn't known (or from an older server). */
+  cameFrom?: string | null;
   agentJobs: JobRow[];
   interviews: { campaigns: number; sessionsByStatus: Record<string, number> };
   anieConversations: number;

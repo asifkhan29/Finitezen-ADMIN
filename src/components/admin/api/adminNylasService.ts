@@ -41,8 +41,8 @@ export interface LightMailSetup {
   hookError: string | null;
   googleKeys: boolean;
   googleClientId: string;
-  /** SEPARATE: a Google client of its own. LOGIN: the sign-in one. HALF: only one of its two values is set, so the sign-in one is used. Not sent by an older server. */
-  googleClient?: "SEPARATE" | "LOGIN" | "HALF";
+  /** Its own Google client, never the sign-in one. HALF: only one of its two values is set. */
+  googleClient: "SET" | "HALF" | "NONE";
   googleRedirect: string;
   receiving: Open;
   gmail: Open;

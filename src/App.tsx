@@ -12,6 +12,8 @@ const page = <K extends string>(load: () => Promise<Record<K, React.ComponentTyp
   lazy(() => load().then((m) => ({ default: m[name] })));
 const People = page(() => import('./pages/People'), 'People');
 const UserDetail = page(() => import('./pages/UserDetail'), 'UserDetail');
+const Creators = page(() => import('./pages/Creators'), 'Creators');
+const Creator = page(() => import('./pages/Creators'), 'Creator');
 const Messages = page(() => import('./pages/Messages'), 'Messages');
 const Notifications = page(() => import('./pages/Notifications'), 'Notifications');
 const Plans = page(() => import('./pages/Plans'), 'Plans');
@@ -63,6 +65,8 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="users" element={<People />} />
           <Route path="users/:id" element={<UserDetail />} />
+          <Route path="creators" element={<Creators />} />
+          <Route path="creators/:code" element={<Creator />} />
           <Route path="messages" element={<Messages />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="plans" element={<Plans />} />

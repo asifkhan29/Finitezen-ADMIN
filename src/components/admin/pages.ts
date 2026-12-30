@@ -1,6 +1,6 @@
 import {
   Activity, BadgeCheck, Ban, Banknote, BarChart3, Bell, Bot, Briefcase, CalendarDays, Clock, Coins, CreditCard, FileText,
-  Gauge, Gift, Globe2, History, Home, Inbox, Layers, LifeBuoy, Lightbulb, ListChecks, LogIn, Mail, MailCheck, MailPlus, MapPin,
+  Gauge, Gift, Globe2, History, Home, Inbox, Layers, LifeBuoy, Lightbulb, Link2, ListChecks, LogIn, Mail, MailCheck, MailPlus, MapPin,
   Megaphone, MessageSquare, Mic, Package, Receipt, Settings2, ShieldCheck, SlidersHorizontal, Smartphone, Star, Tags, ToggleRight, TrendingUp, Trophy,
   UserCog, Users, Zap, type LucideIcon,
 } from "lucide-react";
@@ -41,6 +41,28 @@ export const PAGES = {
         what: "Start here. Only things someone should act on are listed.",
         tips: ["When it says All clear, nothing is waiting for you.", "Press a line to go to where you can fix it."],
       },
+      {
+        id: "did",
+        label: "Who did what",
+        icon: Users,
+        what: "Who signed up, was here, tried and paid. Press a number to see the people.",
+        tips: [
+          "Today starts at midnight on your own clock.",
+          "Everything counts on the day it happened: someone who signed up last month and paid today is in today's Paid.",
+        ],
+      },
+      {
+        id: "from",
+        label: "Where from",
+        icon: Megaphone,
+        what: "What brings people to the website, and how many of them sign up, try and pay.",
+        tips: [
+          "Not known: people who signed up before 29 December 2026, or whose browser said nothing.",
+          "For someone who will talk about us, make a link of their own under Creator links.",
+          "WhatsApp and some apps don't say where a link was, so those people count as direct.",
+          "To see them apart, add a name to the link you share: finitezen.com/?utm_source=whatsapp",
+        ],
+      },
       { id: "visits", label: "Visits", icon: CalendarDays, what: "How many people signed in each day." },
       { id: "plans", label: "Plans", icon: Layers, what: "How many people are on each plan." },
       { id: "use", label: "What people do", icon: Activity, what: "How much the app is being used." },
@@ -71,6 +93,24 @@ export const PAGES = {
         tips: ["To change someone's plan, press their name."],
       },
       { id: "signins", label: "Sign-ins", icon: LogIn, what: "Every time someone signed in, newest first. Kept for 180 days." },
+    ],
+  },
+  creators: {
+    path: "/creators",
+    title: "Creator links",
+    icon: Link2,
+    parts: [
+      {
+        id: "links",
+        label: "Links",
+        icon: Link2,
+        what: "A link for each creator who talks about us, and who came, signed up and paid with it.",
+        tips: [
+          "Someone who opens the link and signs up within 30 days counts for it. If they opened two, the last one counts.",
+          "It works on any page: add ?via=name to the address, like finitezen.com/our-plans?via=name",
+          "Not the same as Refer and earn (under Credits), where users invite friends. These links give nobody credits.",
+        ],
+      },
     ],
   },
   messages: {
@@ -263,7 +303,7 @@ export const PAGES = {
         id: "light",
         label: "Light mailbox",
         icon: MailPlus,
-        what: "The free mailbox for everyone: set it up here, then choose who can use it.",
+        what: "The mailbox for the 7-day free trial: set it up here, then choose who can use it.",
       },
     ],
   },
@@ -295,7 +335,7 @@ export const PAGES = {
 /** The menu, in order. */
 export const MENU: { label: string | null; pages: AdminPage[] }[] = [
   { label: null, pages: [PAGES.home] },
-  { label: "People", pages: [PAGES.people, PAGES.messages, PAGES.notifications] },
+  { label: "People", pages: [PAGES.people, PAGES.creators, PAGES.messages, PAGES.notifications] },
   { label: "Plans and money", pages: [PAGES.plans, PAGES.credits, PAGES.money] },
   { label: "The app", pages: [PAGES.agent, PAGES.interviews, PAGES.activity, PAGES.security] },
 ];
