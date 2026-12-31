@@ -35,10 +35,24 @@ export const PAGES = {
     icon: Home,
     parts: [
       {
+        id: "from",
+        label: "Where from",
+        icon: Megaphone,
+        what: "Who came, signed up, was invited, bought and tried. Press a number to see who and when.",
+        tips: [
+          "Today starts at midnight on your own clock.",
+          "Visitors have no names: we count them without knowing who they are. From the sign-up on, you see who it is.",
+          "Not known: people who signed up before 29 December 2026, or whose browser said nothing.",
+          "For someone who will talk about us, make a link of their own under Creator links.",
+          "WhatsApp and some apps don't say where a link was, so those people count as direct.",
+          "To see them apart, add a name to the link you share: finitezen.com/?utm_source=whatsapp",
+        ],
+      },
+      {
         id: "today",
         label: "Needs a look",
         icon: ListChecks,
-        what: "Start here. Only things someone should act on are listed.",
+        what: "Only things someone should act on are listed.",
         tips: ["When it says All clear, nothing is waiting for you.", "Press a line to go to where you can fix it."],
       },
       {
@@ -49,18 +63,6 @@ export const PAGES = {
         tips: [
           "Today starts at midnight on your own clock.",
           "Everything counts on the day it happened: someone who signed up last month and paid today is in today's Paid.",
-        ],
-      },
-      {
-        id: "from",
-        label: "Where from",
-        icon: Megaphone,
-        what: "What brings people to the website, and how many of them sign up, try and pay.",
-        tips: [
-          "Not known: people who signed up before 29 December 2026, or whose browser said nothing.",
-          "For someone who will talk about us, make a link of their own under Creator links.",
-          "WhatsApp and some apps don't say where a link was, so those people count as direct.",
-          "To see them apart, add a name to the link you share: finitezen.com/?utm_source=whatsapp",
         ],
       },
       { id: "visits", label: "Visits", icon: CalendarDays, what: "How many people signed in each day." },

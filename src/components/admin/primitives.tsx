@@ -126,17 +126,30 @@ export function countryChoices(codes: (string | null | undefined)[], all = "All"
     { value: "", label: all, n: codes.length },
     ...Object.keys(n)
       .sort((a, b) => n[b] - n[a])
-      .map((c) => ({ value: c, label: `${COUNTRY_FLAG[c as Country] ?? "🌐"} ${COUNTRY_NAME[c as Country] ?? c}`, n: n[c] })),
+      .map((c) => ({ value: c, label: `${flagOf(c)} ${countryName(c)}`, n: n[c] })),
   ];
 }
+
+const REGIONS = new Intl.DisplayNames(["en"], { type: "region" });
+
+/** "France" for "FR", for any country in the world; the code itself when it is none. */
+export function countryName(c: string): string {
+  if (COUNTRY_NAME[c as Country]) return COUNTRY_NAME[c as Country];
+  return /^[A-Z]{2}$/.test(c) ? REGIONS.of(c) ?? c : c;
+}
+
+/** A flag is its country's two letters, written in the letters flags are made of. */
+const flagOf = (c: string) =>
+  COUNTRY_FLAG[c as Country] ||
+  (/^[A-Z]{2}$/.test(c) ? String.fromCodePoint(...[...c].map((l) => 0x1f1a5 + l.charCodeAt(0))) : "🌐");
 
 /** Takes the 2-letter code, shows the flag and the name. */
 export function CountryPill({ c }: { c?: Country | string | null }) {
   if (!c) return <span className="text-xs text-muted-foreground">—</span>;
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm">
-      <span aria-hidden>{COUNTRY_FLAG[c as Country] || "🌐"}</span>
-      <span>{COUNTRY_NAME[c as Country] || c}</span>
+      <span aria-hidden>{flagOf(c)}</span>
+      <span>{countryName(c)}</span>
     </span>
   );
 }

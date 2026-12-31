@@ -36,7 +36,7 @@ const PLAN_BARS: { key: string; label: string; always?: boolean; paid?: boolean 
 type Todo = { text: string; to: string; action: string; bad?: boolean };
 type Extras = { credits: CreditsOverview | null; payments: PaymentSettingsView | null; security: PanelSecurity | null };
 
-/** The first page after signing in: the four numbers that matter, and what needs a look. The rest is one press away. */
+/** The first page after signing in: the four numbers that matter, and who came, signed up and paid today. The rest is one press away. */
 export function Dashboard() {
   const [days, setDays] = useState("30");
   const metrics = useLoad<Metrics>(() => adminDashboardApi.getMetrics(), []);

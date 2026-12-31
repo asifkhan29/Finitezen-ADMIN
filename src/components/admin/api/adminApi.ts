@@ -859,6 +859,8 @@ export type NotificationSetting = {
   frequency: NotificationFrequency | null;
   hour: number;
   weekday: number;
+  /** The profile reminder: how many days after signing up it goes on for (1 to 30). */
+  stopAfterDays?: number | null;
   audience: string[];
   /** A reminder's title and text in the admin's words; null for the platform's. */
   title?: string | null;
@@ -890,6 +892,31 @@ export type TrialEmailRow = {
   subject: string;
   sent: number;
   done: number;
+};
+
+/** The welcome (key WELCOME) and the reminders to complete the profile, as they are sent. */
+export type WelcomeMail = { key: string; subject: string; when: string };
+export type NewPerson = {
+  userId: string;
+  email: string;
+  joinedAt: string;
+  welcomeAt: string | null;
+  welcomeFailed: boolean;
+  reminders: number;
+  lastAt: string | null;
+  state: "COMPLETE" | "NEXT" | "STOPPED" | "NO_CREDITS" | "OFF" | "SWITCHED_OFF";
+  /** With NEXT. */
+  nextAt: string | null;
+};
+export type WelcomeEmailsView = {
+  welcomeOn: boolean;
+  reminderOn: boolean;
+  mails: WelcomeMail[];
+  welcomed: number;
+  reminded: number;
+  /** Of the people reminded: their profile is complete now. */
+  completed: number;
+  people: NewPerson[];
 };
 
 /** A notification the admin wrote (Admin → Notifications → Your notifications). */
@@ -973,6 +1000,11 @@ export const adminApi = {
   trialEmails: () => request<TrialEmailRow[]>("/api/admin/trial-emails"),
   /** The email as it is sent: a whole HTML page. */
   trialEmailPreview: (step: string) => request<string>(`/api/admin/trial-emails/${encodeURIComponent(step)}/preview`),
+  welcomeEmails: () => request<WelcomeEmailsView>("/api/admin/welcome-emails"),
+  welcomeEmailPreview: (key: string) => request<string>(`/api/admin/welcome-emails/${encodeURIComponent(key)}/preview`),
+  /** Really sends it, to this one address. */
+  sendWelcomeEmail: (key: string, to: string) =>
+    request<{ to: string }>(`/api/admin/welcome-emails/${encodeURIComponent(key)}/send`, { method: "POST", ...json({ to }) }),
   announcements: () => request<Announcement[]>("/api/admin/announcements"),
   announcementRecipients: (audience: string[]) =>
     request<{ people: number; newsOff?: number }>(

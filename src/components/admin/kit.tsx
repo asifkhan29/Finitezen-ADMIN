@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Inbox, Loader2, RefreshCw, X } from "lucide-react";
-import { Pill } from "./primitives";
+import { countryName as nameOfCountry, Pill } from "./primitives";
 import { PLAN_LABEL, planCodeOf, SOURCE_LABEL } from "./api/adminApi";
 import { Dropdown } from "@/components/admin/Dropdown";
 
@@ -83,7 +83,8 @@ export function Toolbar({ children }: { children: React.ReactNode }) {
 /** "3 Dec 2026, 10:15" in the admin's own time. Server LocalDateTimes have no zone; they are shown as sent. */
 export function fmtDate(v?: string | null, withTime = true) {
   if (!v) return "—";
-  const d = new Date(v);
+  // A day alone is that day here; read as UTC it would show as the day before in America.
+  const d = new Date(/^\d{4}-\d\d-\d\d$/.test(v) ? `${v}T00:00` : v);
   if (isNaN(d.getTime())) return v;
   return d.toLocaleString("en-GB", {
     day: "numeric",
@@ -415,6 +416,30 @@ export function Bars({
 
 /** Sign-ins (or anything) per day as columns. Point at a day, or move along with the arrow keys, to read it. */
 export function DayColumns({ byDay, what = "sign-ins" }: { byDay: Record<string, number>; what?: string }) {
+  return <Columns data={byDay} what={what} name={fmtDay} one="day" />;
+}
+
+const clock = (hour: string) => `${hour}:00`;
+
+/** The 24 hours of the day, midnight first, as columns. */
+export function HourColumns({ hours, what }: { hours: number[]; what: string }) {
+  return <Columns data={Object.fromEntries(hours.map((n, h) => [String(h).padStart(2, "0"), n]))} what={what} name={clock} one="hour" at="at" />;
+}
+
+function Columns({
+  data: byDay,
+  what,
+  name,
+  one,
+  at: on = "on",
+}: {
+  data: Record<string, number>;
+  what: string;
+  /** The column's key as people read it. */
+  name: (key: string) => string;
+  one: "day" | "hour";
+  at?: "on" | "at";
+}) {
   const [at, setAt] = useState<number | null>(null);
   const days = Object.keys(byDay).sort();
   if (days.length === 0) return <Empty>No {what} in this period.</Empty>;
@@ -427,17 +452,17 @@ export function DayColumns({ byDay, what = "sign-ins" }: { byDay: Record<string,
     <div data-day-columns>
       <p className="mb-3 min-h-5 text-sm" aria-live="polite">
         {day ? (
-          <><b className="font-semibold">{count(byDay[day])}</b> <span className="text-muted-foreground">on {fmtDay(day)}</span></>
+          <><b className="font-semibold">{count(byDay[day])}</b> <span className="text-muted-foreground">{on} {name(day)}</span></>
         ) : (
           <span className="text-muted-foreground">
-            <b className="font-semibold text-foreground">{count(total)}</b> in all. The most in one day: {num(byDay[best])}, on {fmtDay(best)}.
+            <b className="font-semibold text-foreground">{count(total)}</b> in all{total > 0 && <>. The most in one {one}: {num(byDay[best])}, {on} {name(best)}</>}.
           </span>
         )}
       </p>
       <div
         className="flex h-44 items-stretch gap-[2px] rounded-lg border-b border-border focus-visible:outline-offset-4"
         role="img"
-        aria-label={`${count(total)} from ${fmtDay(days[0])} to ${fmtDay(days[days.length - 1])}. Use the arrow keys to read each day.`}
+        aria-label={`${count(total)} from ${name(days[0])} to ${name(days[days.length - 1])}. Use the arrow keys to read each ${one}.`}
         tabIndex={0}
         onPointerLeave={() => setAt(null)}
         onBlur={() => setAt(null)}
@@ -461,8 +486,8 @@ export function DayColumns({ byDay, what = "sign-ins" }: { byDay: Record<string,
         ))}
       </div>
       <div className="mt-1.5 flex justify-between text-xs text-muted-foreground">
-        <span>{fmtDay(days[0])}</span>
-        <span>{fmtDay(days[days.length - 1])}</span>
+        <span>{name(days[0])}</span>
+        <span>{name(days[days.length - 1])}</span>
       </div>
     </div>
   );
@@ -608,5 +633,4 @@ const JOB_STATUS_NAME: Record<string, string> = { AWAITING_APPROVAL: "Needs appr
 export const jobStatusName = (s?: string | null) => (s && JOB_STATUS_NAME[s]) || words(s);
 
 /** A country code as its name ("IN" → "India"); unknown codes stay as they are. */
-const COUNTRY_WORD: Record<string, string> = { IN: "India", US: "USA", SA: "Saudi Arabia", AE: "UAE", GB: "UK", CA: "Canada" };
-export const countryName = (code?: string | null) => (code ? COUNTRY_WORD[code.toUpperCase()] || code : "");
+export const countryName = (code?: string | null) => (code ? nameOfCountry(code.toUpperCase()) : "");

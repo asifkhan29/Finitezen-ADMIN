@@ -27,6 +27,7 @@ import {
 import { Page } from "@/components/admin/page";
 import { PAGES } from "@/components/admin/pages";
 import { Choices } from "@/components/admin/strip";
+import { WelcomeEmails } from "./WelcomeEmails";
 
 /**
  * ADMIN → NOTIFICATIONS.
@@ -195,7 +196,7 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
         <Toggle on={s.inApp} onChange={(v) => set({ inApp: v })} label="In the app" icon={<Bell className="h-4 w-4" aria-hidden />} />
         <Toggle on={s.email} onChange={(v) => set({ email: v })} label="Email" icon={<Mail className="h-4 w-4" aria-hidden />} />
 
-        {!row.scheduled && (
+        {!row.scheduled && row.type !== "WELCOME" && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             At most once every
             <input
@@ -241,6 +242,21 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
             />
             in each person's own time
           </div>
+          {row.type === "PROFILE_REMINDER" && (
+            <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              Stop after
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={s.stopAfterDays ?? 7}
+                onChange={(e) => set({ stopAfterDays: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
+                className={`${inputCls} !w-20`}
+                aria-label="Days the reminder goes on for"
+              />
+              days. More than 7 can make people press "Report spam", and then our other emails suffer too.
+            </label>
+          )}
         </div>
       )}
 
@@ -248,6 +264,11 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
 
       {row.wordingEditable && (
         <div className="grid gap-2 sm:grid-cols-2">
+          {row.type === "PROFILE_REMINDER" && (
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Ours says something else each day. Your own title or text goes out the same every day.
+            </p>
+          )}
           <label className="block text-[13px] font-medium text-foreground/85">
             Title (empty for ours)
             <input
@@ -305,8 +326,10 @@ function summary(row: NotificationRow, s: NotificationSetting, audiences: string
     s.audience.length === 0 || s.audience.length === audiences.length
       ? "to everyone"
       : `to ${s.audience.map((a) => AUDIENCE_LABEL[a] || a).join(", ")}`;
+  if (row.type === "WELCOME") return `${how}, ${who}, once, straight after signing up.`;
+  const until = row.type === "PROFILE_REMINDER" ? `, until the profile is complete (${s.stopAfterDays ?? 7} days at most)` : "";
   const when = row.scheduled
-    ? `${s.frequency === "WEEKLY" ? `every ${WEEKDAYS[(s.weekday || 1) - 1]}` : "every day"} at ${hourLabel(s.hour)}`
+    ? `${s.frequency === "WEEKLY" ? `every ${WEEKDAYS[(s.weekday || 1) - 1]}` : "every day"} at ${hourLabel(s.hour)}${until}`
     : s.everyHours > 0
       ? s.everyHours % 24 === 0
         ? `at most once every ${s.everyHours === 24 ? "day" : `${s.everyHours / 24} days`}`
@@ -721,6 +744,8 @@ function Automatic({ types, audiences, onToast }: { types: NotificationRow[]; au
   const groups = GROUPS.filter((g) => types.some((t) => t.group === g.key));
   const [group, setGroup] = useState<string>(groups[0]?.key ?? "");
   const rows = types.filter((t) => t.group === group);
+  const welcome = rows.find((r) => r.type === "WELCOME");
+  const reminder = rows.find((r) => r.type === "PROFILE_REMINDER");
   if (groups.length === 0) return <div className="px-card"><Empty>No automatic notifications.</Empty></div>;
   return (
     <>
@@ -737,6 +762,14 @@ function Automatic({ types, audiences, onToast }: { types: NotificationRow[]; au
           ))}
         </div>
       </Section>
+      {welcome && reminder && (
+        <WelcomeEmails
+          welcomeOn={welcome.setting.email}
+          reminderOn={reminder.setting.email}
+          days={reminder.setting.stopAfterDays ?? 7}
+          onToast={onToast}
+        />
+      )}
       {rows.some((r) => r.type === "TRIAL_JOURNEY") && (
         <TrialEmails on={rows.some((r) => r.type === "TRIAL_JOURNEY" && r.setting.email)} />
       )}

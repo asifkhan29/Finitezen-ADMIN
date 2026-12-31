@@ -1,6 +1,6 @@
 import { forgetToken, getToken } from "@/lib/auth";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://finitezenapi.tech";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://finitezenapiai.tech";
 
 export const apiClient = async (endpoint: string, options: RequestInit = {}) => {
   const token = getToken();
