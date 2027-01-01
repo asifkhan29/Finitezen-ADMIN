@@ -1,3 +1,4 @@
+import { roleWords } from "@/components/admin/plainNames";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Pill, SearchInput, Section, Stat } from "@/components/admin/primitives";
@@ -121,7 +122,7 @@ function Jobs({ byStatus, total }: { byStatus?: Record<string, number>; total?: 
                 cell: (j) => (
                   <>
                     <Link to={`/agent/${j.id}`} className="font-semibold hover:underline">{j.title || "Untitled job"}</Link>
-                    <div className="text-xs text-muted-foreground">{[countryName(j.market), words(j.decisionMode)].filter((x) => x && x !== "—").join(", ")}</div>
+                    <div className="text-xs text-muted-foreground">{[countryName(j.market), roleWords(j.decisionMode)].filter((x) => x && x !== "—").join(", ")}</div>
                   </>
                 ),
               },
@@ -131,7 +132,7 @@ function Jobs({ byStatus, total }: { byStatus?: Record<string, number>; total?: 
                 cell: (j) => (
                   <>
                     <Pill tone={jobTone(j.status)}>{jobStatusName(j.status)}</Pill>
-                    {j.pauseReason && <div className="mt-1 max-w-[14rem] text-xs text-muted-foreground">{words(j.pauseReason)}</div>}
+                    {j.pauseReason && <div className="mt-1 max-w-[14rem] text-xs text-muted-foreground">{roleWords(j.pauseReason)}</div>}
                   </>
                 ),
               },

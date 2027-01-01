@@ -601,16 +601,24 @@ export function DataTable<T>({
 /** What each credit charge was for (CreditFeature in the backend). */
 const FEATURE_NAME: Record<string, string> = {
   CV_SAVE: "CV saved",
-  SUSPICIOUS_CV_CHECK: "Fraud check",
-  LINKEDIN_CHECK: "LinkedIn check",
-  AI_SEARCH: "AI search",
-  ANIE_MESSAGE: "ANIE message",
+  SUSPICIOUS_CV_CHECK: "CV checked for fake claims",
+  LINKEDIN_CHECK: "LinkedIn found and checked",
+  AI_SEARCH: "Search in their CVs",
+  QUICK_SCAN: "Quick resume scan",
+  GLOBAL_SEARCH_15: "Web search, 15 people",
+  GLOBAL_SEARCH_30: "Web search, 30 people",
+  GLOBAL_SEARCH_50: "Web search, 50 people",
+  GLOBAL_SEARCH_100: "Web search, 100 people",
+  GLOBAL_SEARCH_200: "Web search, 200 people",
+  GLOBAL_SEARCH_500: "Web search, 500 people",
+  GLOBAL_SEARCH_1000: "Web search, 1,000 people",
+  ANIE_MESSAGE: "Message to ANIE",
   EMAIL_SEND: "Email sent",
-  AUTOPILOT_EMAIL: "Autopilot email",
-  AUTOPILOT_ROLE: "Autopilot role",
+  AUTOPILOT_EMAIL: "Email sent by Autopilot",
+  AUTOPILOT_ROLE: "Autopilot role started",
   AI_INTERVIEW_MINUTE: "AI interview",
   MAILBOX_MONTH: "Connected mailbox (before it was included)",
-  AI_USAGE: "AI work",
+  AI_USAGE: "AI help",
 };
 
 /** Where credits came from (CreditLot.Source). */
@@ -622,7 +630,7 @@ const CREDIT_SOURCE_NAME: Record<string, string> = {
   TOPUP: "Top-up",
 };
 
-/** A credit line in words: "AI search", "Top-up", or the code made readable. */
+/** A credit line in words: "Search in their CVs", "Top-up", or the code made readable. */
 export function featureName(code?: string | null) {
   if (!code) return "";
   return FEATURE_NAME[code] || CREDIT_SOURCE_NAME[code] || words(code);

@@ -1,3 +1,4 @@
+import { cameName, changeName, standsName } from "@/components/admin/plainNames";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Ban, CalendarClock, ChevronLeft, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
@@ -13,6 +14,7 @@ import {
   Btn, Confirm, DataTable, Dialog, Empty, ErrorBox, fmtDate, fmtDay, fromNow, inputCls, jobStatusName, Loading, money, num, PlanPill,
   SourcePill, StatusDot, UsageBar, useLoad, useToast, words,
 } from "@/components/admin/kit";
+import { LiveDot, TheirVisits } from "./LiveNow";
 import { signInWay } from "./SignIns";
 
 type Panel = null | "grant" | "endDate" | "endNow" | "endPaid" | "stripeCancel" | "stripeUndo" | "suspend" | "testerOn" | "testerOff" | "delete";
@@ -79,7 +81,11 @@ export function UserDetail() {
         side={suspended && <Btn onClick={() => setPanel("suspend")}><ShieldCheck className="h-4 w-4" aria-hidden /> Let back in</Btn>}
         stats={[
           { label: "Joined", value: fmtDay(a.joinedAt), sub: fromNow(a.joinedAt) },
-          { label: "Last sign-in", value: a.lastSignInAt ? fromNow(a.lastSignInAt) : "Never", sub: `${num(a.signIns30d)} in 30 days` },
+          {
+            label: "Last active",
+            value: a.live ? <LiveDot /> : fromNow(a.lastActiveAt ?? a.lastSignInAt) || "Never",
+            sub: a.live ? a.liveOn : a.lastSignInAt ? `signed in ${fromNow(a.lastSignInAt)}, ${num(a.signIns30d)} times in 30 days` : "never signed in",
+          },
           { label: "Searches", value: num(o.searches30d), sub: "in 30 days" },
           { label: "CVs saved", value: num(cvs), sub: "so far" },
         ]}
@@ -286,7 +292,7 @@ export function UserDetail() {
 
 /** Their hiring jobs, emails, CVs and the rest: one list at a time. */
 function Done({ o, hr }: { o: AccountOverview; hr: HrDetailResponse | null }) {
-  const [show, setShow] = useState("jobs");
+  const [show, setShow] = useState("visits");
   const emails: any[] = hr?.recentEmails || [];
   const cvs: any[] = hr?.recentResumes || [];
   return (
@@ -296,11 +302,13 @@ function Done({ o, hr }: { o: AccountOverview; hr: HrDetailResponse | null }) {
         value={show}
         onChange={setShow}
         options={[
+          { value: "visits", label: "When they used the app" },
           { value: "jobs", label: "Hiring jobs", n: o.agentJobs.length },
           ...(hr ? [{ value: "emails", label: "Last emails" }, { value: "cvs", label: "Last CVs" }] : []),
           { value: "rest", label: "Everything else" },
         ]}
       />
+      {show === "visits" && <TheirVisits userId={o.account.userId} />}
       {show === "jobs" && (
         <Section title="Their hiring jobs">
           <DataTable
@@ -356,12 +364,12 @@ function Done({ o, hr }: { o: AccountOverview; hr: HrDetailResponse | null }) {
               v={
                 Object.keys(o.interviews?.sessionsByStatus || {}).length === 0 ? "None" : (
                   <Link to={`/interviews?owner=${encodeURIComponent(o.account.userId)}`} className="hover:underline">
-                    {Object.entries(o.interviews.sessionsByStatus).map(([k, v]) => `${v} ${words(k).toLowerCase()}`).join(", ")}
+                    {Object.entries(o.interviews.sessionsByStatus).map(([k, v]) => `${v} ${standsName(k).toLowerCase()}`).join(", ")}
                   </Link>
                 )
               }
             />
-            <Fact k="CVs saved" v={Object.entries(o.resumesBySource || {}).map(([k, v]) => `${num(v)} ${words(k).toLowerCase()}`).join(", ") || "None"} />
+            <Fact k="CVs saved" v={Object.entries(o.resumesBySource || {}).map(([k, v]) => `${num(v)} ${cameName(k)}`).join(", ") || "None"} />
             {hr && <Fact k="Emails sent so far" v={num(hr.stats.lifetimeEmailsSent)} />}
             <Fact k="Came from" v={o.cameFrom || "Not known"} />
             <Fact k="Privacy terms" v={o.account.policyVersion ? `Accepted ${o.account.policyVersion}, ${fmtDay(o.account.policyAcceptedAt)}` : "Not accepted yet"} />
@@ -408,7 +416,7 @@ function History({ o }: { o: AccountOverview }) {
               {o.history.map((h, i) => (
                 <li key={i} className="px-4 py-3 text-sm sm:px-5">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
-                    <span className="font-medium">{words(h.action)}</span>
+                    <span className="font-medium">{changeName(h.action)}</span>
                     <span className="text-xs text-muted-foreground">{fmtDate(h.createdAt || h.at)}</span>
                   </div>
                   {h.details && Object.keys(h.details).length > 0 && (
@@ -448,7 +456,7 @@ function PlanSummary({ sub }: { sub: SubscriptionRow | null }) {
       </div>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <Fact k="Ends" v={sub.endsAt ? `${fmtDay(sub.endsAt)} (${fromNow(sub.endsAt)})` : "No end date"} />
-        <Fact k="Status" v={words(sub.status)} />
+        <Fact k="Status" v={standsName(sub.status)} />
         {(sub.source === "STRIPE" || sub.source === "RAZORPAY") && <Fact k="Price" v={money(sub.amountCents, sub.currency)} />}
         {sub.source === "ADMIN_GRANT" && <Fact k="Given by" v={`${sub.adminGrantBy || "admin"}, ${fmtDay(sub.adminGrantedAt)}`} />}
         {sub.adminGrantNote && <Fact k="Note" v={sub.adminGrantNote} />}

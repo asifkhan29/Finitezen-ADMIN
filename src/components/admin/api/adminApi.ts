@@ -363,6 +363,11 @@ export interface Registration {
   mailboxes: number;
   policyVersion: string | null;
   policyAcceptedAt: string | null;
+  /** When they last used the app, not only signed in. Older servers don't send these three. */
+  lastActiveAt?: string | null;
+  live?: boolean;
+  /** The part of the app they are on, when live. */
+  liveOn?: string | null;
 }
 
 export interface SignIn {
@@ -774,6 +779,9 @@ export interface SpendDayLine {
 /** AI by what it was for: the model tier and the first line of its prompt. */
 export interface SpendPurpose {
   item: string;
+  /** In words: the part of the product, and what the AI did there. Null when nobody named it. */
+  feature?: string | null;
+  doing?: string | null;
   calls: number;
   inTokens: number;
   outTokens: number;

@@ -1,3 +1,4 @@
+import { standsName } from "@/components/admin/plainNames";
 import { useState } from "react";
 import { Gift, MinusCircle, Undo2 } from "lucide-react";
 import { Pill, Section } from "./primitives";
@@ -7,6 +8,7 @@ import {
   requestId,
   type AccountCredits,
   type ChargeRow,
+  type LedgerLine,
   type TopUpRow,
 } from "./api/adminCreditsApi";
 import { Btn, DataTable, Dialog, Empty, ErrorBox, featureName, fmtDate, inputCls, Loading, useLoad, useToast, words } from "./kit";
@@ -67,6 +69,29 @@ export function UserCredits({ userId }: { userId: string }) {
       {panel?.kind === "topup" && <RefundTopUp t={panel.t} onClose={() => setPanel(null)} onDone={done} />}
       {toast.node}
     </>
+  );
+}
+
+/** A line's own name. AI help is named by the parts of the app it was for: "Autopilot hiring, ANIE chat". */
+const lineName = (h: LedgerLine) => [...new Set(h.ai?.map((p) => p.feature))].join(", ") || featureName(h.feature ?? h.source);
+
+/** What the AI did, and how much each thing took when the line knows it. */
+function AiDid({ h }: { h: LedgerLine }) {
+  const did = h.ai ?? [];
+  if (did.length === 0) return <div className="mt-0.5 text-xs text-muted-foreground">An old line. What it was for wasn't saved then.</div>;
+  const several = new Set(did.map((p) => p.feature)).size > 1;
+  return (
+    <div className="mt-0.5 text-xs text-muted-foreground">
+      {h.aiOfTheDay && <div>What the AI did that day:</div>}
+      <ul>
+        {did.map((p) => (
+          <li key={p.feature + p.doing}>
+            {several ? `${p.feature}: ${p.doing.charAt(0).toLowerCase()}${p.doing.slice(1)}` : p.doing}
+            {did.length > 1 && p.credits != null && `, ${fmtCredits(p.credits)}`}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -166,7 +191,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                 label: "Status",
                 cell: (t) => (
                   <Pill tone={t.status === "PAID" ? "ok" : t.status === "DISPUTED" ? "bad" : t.status.includes("REFUNDED") ? "info" : "muted"}>
-                    {words(t.status)}
+                    {standsName(t.status)}
                   </Pill>
                 ),
               },
@@ -213,7 +238,7 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
       )}
 
       {show === "all" && (
-        <Section title="Every credit in and out" sub="The newest 100.">
+        <Section title="Every credit in and out" sub="The newest 100. AI help is added up by the hour.">
           <DataTable
             rows={a.history}
             keyOf={(h) => h.id}
@@ -227,9 +252,14 @@ function Body({ a, onPick }: { a: AccountCredits; onPick: (p: Panel) => void }) 
                   <>
                     <span className="inline-flex flex-wrap items-center gap-2">
                       <Pill tone={TYPE_TONE[h.type] ?? "muted"}>{TYPE_NAME[h.type] ?? words(h.type)}</Pill>
-                      <span className="font-medium">{featureName(h.feature ?? h.source)}</span>
+                      <span className="font-medium">{lineName(h)}</span>
                     </span>
-                    {h.note && <div className="mt-0.5 text-xs text-muted-foreground">{h.note}</div>}
+                    {h.feature === "AI_USAGE" && h.type === "SPEND" ? (
+                      <AiDid h={h} />
+                    ) : (
+                      // A spent line's note only says its name again.
+                      h.note && h.type !== "SPEND" && <div className="mt-0.5 text-xs text-muted-foreground">{h.note}</div>
+                    )}
                     {h.actor && <div className="text-xs text-muted-foreground">by {h.actor}</div>}
                   </>
                 ),

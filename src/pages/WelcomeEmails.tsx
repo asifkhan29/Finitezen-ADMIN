@@ -26,7 +26,7 @@ export function WelcomeEmails({ welcomeOn, reminderOn, days, onToast }: {
         sub={
           `${welcomeOn ? "The welcome goes straight after signing up." : "The welcome email is off."} ` +
           (reminderOn
-            ? `The reminder goes every day until the profile is complete, for ${days} ${days === 1 ? "day" : "days"} at most.`
+            ? `The first reminder goes about 3 hours after signing up, then one every day until the profile is complete, for ${days} ${days === 1 ? "day" : "days"} at most.`
             : "The reminder is off.")
         }
       >

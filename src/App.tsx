@@ -24,6 +24,8 @@ const AgentJob = page(() => import('./pages/AgentJob'), 'AgentJob');
 const Interviews = page(() => import('./pages/Interviews'), 'Interviews');
 const InterviewDetail = page(() => import('./pages/InterviewDetail'), 'InterviewDetail');
 const Activity = page(() => import('./pages/Activity'), 'Activity');
+const Sales = page(() => import('./pages/Sales'), 'Sales');
+const SalesMailbox = page(() => import('./pages/SalesMailbox'), 'SalesMailbox');
 const Security = page(() => import('./pages/Security'), 'Security');
 
 /**
@@ -78,6 +80,8 @@ export default function App() {
           <Route path="interviews/:id" element={<InterviewDetail />} />
           <Route path="activity" element={<Activity />} />
           <Route path="security" element={<Security />} />
+          <Route path="sales" element={<Sales />} />
+          <Route path="sales-mailbox" element={<SalesMailbox />} />
           {Object.entries(MOVED).map(([from, to]) => (
             <Route key={from} path={from} element={<Navigate to={to} replace />} />
           ))}

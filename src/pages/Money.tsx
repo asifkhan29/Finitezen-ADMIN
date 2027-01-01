@@ -1,3 +1,4 @@
+import { standsName } from "@/components/admin/plainNames";
 import { useMemo, useState } from "react";
 import { CircleAlert, ExternalLink } from "lucide-react";
 import { countryChoices, CountryPill, Pill, SearchInput, Section } from "@/components/admin/primitives";
@@ -133,7 +134,7 @@ function Payments() {
             },
             { label: "What for", cell: (p) => <PlanPill planKey={p.role} /> },
             { label: "Through", cell: (p) => serviceName(p.service) },
-            { label: "Status", cell: (p) => (p.test ? <Pill tone="warn">Test</Pill> : <Pill tone={paid(p) ? "ok" : "bad"}>{p.status ? words(p.status) : "Unknown"}</Pill>) },
+            { label: "Status", cell: (p) => (p.test ? <Pill tone="warn">Test</Pill> : <Pill tone={paid(p) ? "ok" : "bad"}>{p.status ? standsName(p.status) : "Unknown"}</Pill>) },
             { label: "Country", cell: (p) => <CountryPill c={p.country} /> },
             { label: "When", cell: (p) => (p.ts ? fmtDate(p.ts) : "Unknown") },
             {

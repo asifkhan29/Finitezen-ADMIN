@@ -1,3 +1,4 @@
+import { didName, roleWords, wentName } from "@/components/admin/plainNames";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Briefcase, ChevronLeft, TriangleAlert } from "lucide-react";
@@ -36,7 +37,7 @@ export function AgentJob() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
             <Pill tone={jobTone(j.status)}>{jobStatusName(j.status)}</Pill>
             <span className="px-hero__soft break-all">for <Link to={`/users/${j.ownerUserId}`} className="font-semibold hover:underline">{j.ownerEmail || j.ownerUserId}</Link></span>
-            <span className="px-hero__soft text-xs">{[countryName(j.market), j.scope && words(j.scope), j.decisionMode && words(j.decisionMode)].filter(Boolean).join(" · ")}</span>
+            <span className="px-hero__soft text-xs">{[countryName(j.market), j.scope && roleWords(j.scope), j.decisionMode && roleWords(j.decisionMode)].filter(Boolean).join(" · ")}</span>
           </div>
           <p className="tech px-hero__soft mt-1.5 text-xs">Job id: <span className="break-all font-mono">{j.id}</span></p>
         </>
@@ -98,10 +99,10 @@ export function AgentJob() {
               {data.activity.map((a, i) => (
                 <li key={i} className="px-4 py-3 text-sm sm:px-5">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
-                    <span className="font-semibold">{words(a.action)}{a.outcome ? <span className="font-normal text-muted-foreground">, {words(a.outcome).toLowerCase()}</span> : null}</span>
+                    <span className="font-semibold">{didName(a.action)}{wentName(a.outcome) ? <span className="font-normal text-muted-foreground">, {wentName(a.outcome)}</span> : null}</span>
                     <span className="text-xs text-muted-foreground">{fmtDate(a.at)}</span>
                   </div>
-                  {(a.summary || a.denialCode) && <p className="mt-0.5 break-words text-[13px] text-muted-foreground">{a.summary || words(a.denialCode)}</p>}
+                  {(a.summary || a.denialCode) && <p className="mt-0.5 break-words text-[13px] text-muted-foreground">{a.summary || didName(a.denialCode)}</p>}
                 </li>
               ))}
             </ul>
@@ -138,7 +139,7 @@ function Candidates({ all }: { all: JobDetail["candidates"] }) {
           label="Show"
           value={stage}
           onChange={setStage}
-          options={[{ value: "All", label: "Everyone", n: found.length }, ...stages.map((s) => ({ value: s, label: words(s), n: found.filter((c) => c.stage === s).length }))]}
+          options={[{ value: "All", label: "Everyone", n: found.length }, ...stages.map((s) => ({ value: s, label: roleWords(s), n: found.filter((c) => c.stage === s).length }))]}
         />
       </Toolbar>
       <Section title={`${num(rows.length)} ${rows.length === 1 ? "candidate" : "candidates"}`}>
@@ -162,9 +163,9 @@ function Candidates({ all }: { all: JobDetail["candidates"] }) {
               label: "Step",
               cell: (c) => (
                 <>
-                  <div>{words(c.stage)}</div>
+                  <div>{roleWords(c.stage)}</div>
                   {(c.stageReason || c.disqualificationReason) && (
-                    <div className="max-w-[18rem] text-xs text-muted-foreground">{c.disqualificationReason ? words(c.disqualificationReason) : c.stageReason}</div>
+                    <div className="max-w-[18rem] text-xs text-muted-foreground">{c.disqualificationReason ? roleWords(c.disqualificationReason) : c.stageReason}</div>
                   )}
                 </>
               ),

@@ -1,3 +1,4 @@
+import { standsName } from "@/components/admin/plainNames";
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -83,7 +84,7 @@ export function Subscriptions() {
                 label: "Status",
                 cell: (s) => (
                   <div className="flex flex-col items-end gap-1 md:items-start">
-                    <span>{words(s.status)}</span>
+                    <span>{standsName(s.status)}</span>
                     {s.cancelAtPeriodEnd && <Pill tone="warn">Stops at the end date</Pill>}
                     {!s.entitled && planCodeOf(s.planKey) !== "FREE" && <Pill tone="bad">Not active</Pill>}
                   </div>
@@ -130,7 +131,7 @@ function PlanMoveReport() {
     >
       <div className="space-y-3 p-4 text-sm sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={done ? "ok" : "warn"}>{done ? "Done" : words(data.status)}</Pill>
+          <Pill tone={done ? "ok" : "warn"}>{done ? "Done" : standsName(data.status)}</Pill>
           <span className="text-muted-foreground">
             {data.finishedAt ? `Finished ${fmtDay(data.finishedAt)}` : data.startedAt ? `Started ${fmtDay(data.startedAt)}` : ""}
           </span>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Section, Stat, Td, Th } from "@/components/admin/primitives";
-import { type SpendDayLine, type SpendService, type SpendUser, type SpendView } from "@/components/admin/api/adminApi";
+import { type SpendDayLine, type SpendPurpose, type SpendService, type SpendUser, type SpendView } from "@/components/admin/api/adminApi";
 import { type Col, compact, DataTable, DAYS_OPTIONS, Empty, ErrorBox, fmtDay, Loading, num, Toolbar, usd } from "@/components/admin/kit";
 import { Choices } from "@/components/admin/strip";
 
@@ -243,6 +243,17 @@ function Services({ services }: { services: SpendService[] }) {
   );
 }
 
+/** The same thing asked of two models is one line. */
+function byPurpose(all: SpendPurpose[]) {
+  const out = new Map<string, SpendPurpose>();
+  for (const a of all) {
+    const key = a.feature ? `${a.feature}|${a.doing}` : a.item;
+    const had = out.get(key);
+    out.set(key, had ? { ...had, item: `${had.item}; ${a.item}`, calls: had.calls + a.calls, inTokens: had.inTokens + a.inTokens, outTokens: had.outTokens + a.outTokens, costUsd: had.costUsd + a.costUsd } : a);
+  }
+  return [...out.values()].sort((a, b) => b.costUsd - a.costUsd);
+}
+
 /** What the AI was asked to do, and what each kind costs. */
 export function AiCosts(props: SpendProps) {
   return (
@@ -250,10 +261,7 @@ export function AiCosts(props: SpendProps) {
       {(data) => (
         <Section title="What the AI was used for">
           <DataTable
-            rows={data.aiByPurpose.map((a) => {
-              const [tier, ...rest] = a.item.split(" | ");
-              return { ...a, tier, prompt: rest.join(" | ") };
-            })}
+            rows={byPurpose(data.aiByPurpose)}
             keyOf={(a) => a.item}
             empty="The AI wasn't used in this period."
             what="uses"
@@ -263,8 +271,9 @@ export function AiCosts(props: SpendProps) {
                 lead: true,
                 cell: (a) => (
                   <>
-                    <div className="break-words font-semibold" title={a.item}>{a.prompt || a.tier}</div>
-                    {a.prompt && <div className="text-xs text-muted-foreground">{a.tier}</div>}
+                    <div className="break-words font-semibold">{a.feature ?? "Something else"}</div>
+                    {a.doing && <div className="text-xs text-muted-foreground">{a.doing}</div>}
+                    <div className={`break-words text-xs text-muted-foreground ${a.feature ? "tech" : ""}`}>{a.item}</div>
                   </>
                 ),
               },

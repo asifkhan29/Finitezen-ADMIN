@@ -139,6 +139,10 @@ export type LedgerLine = {
   note: string | null;
   actor: string | null;
   at: string;
+  /** AI lines: what the AI did, the biggest first. credits is null when only the day is known. */
+  ai?: { feature: string; doing: string; credits: number | null }[] | null;
+  /** ai is everything the AI did that day: lines from before each kept its own. */
+  aiOfTheDay?: boolean;
 };
 
 export type ChargeRow = {

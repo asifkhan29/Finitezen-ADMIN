@@ -3,26 +3,31 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { COUNTRY_NAME, Person, SearchInput, Section } from "@/components/admin/primitives";
 import { adminApi, PLAN_FILTERS, planCodeOf, planFilterLabel, RETIRED, type Registration } from "@/components/admin/api/adminApi";
 import { adminHrApi } from "@/components/admin/api/adminHrService";
-import { DataTable, ErrorBox, fmtDay, fromNow, Loading, num, PlanPill, sourceName, StatusDot, Toolbar, useLoad, useToast } from "@/components/admin/kit";
+import { DataTable, ErrorBox, fmtDate, fmtDay, fromNow, Loading, num, PlanPill, sourceName, StatusDot, Toolbar, useLoad, useToast } from "@/components/admin/kit";
 import { Choices } from "@/components/admin/strip";
+import { LiveDot } from "./LiveNow";
 
 type Row = Registration & { suspended: boolean };
 
 const joinedWithin = (u: Row, days: number) => !!u.joinedAt && Date.now() - new Date(u.joinedAt).getTime() < days * 86400000;
+
+/** When they last used the app; an older server only knows the sign-in. */
+const lastActive = (u: Row) => u.lastActiveAt ?? u.lastSignInAt;
 
 /** Which people a choice shows. */
 const SHOW: { value: string; label: string; is: (u: Row) => boolean }[] = [
   { value: "all", label: "Everyone", is: () => true },
   { value: "week", label: "New this week", is: (u) => joinedWithin(u, 7) },
   { value: "month", label: "New this month", is: (u) => joinedWithin(u, 30) },
-  { value: "online", label: "Signed in now", is: (u) => u.activeSessions > 0 },
+  { value: "live", label: "Live now", is: (u) => !!u.live },
+  { value: "active", label: "Active this week", is: (u) => !!lastActive(u) && Date.now() - new Date(lastActive(u)!).getTime() < 7 * 86400000 },
   { value: "unfinished", label: "Didn't finish signing up", is: (u) => !u.emailVerified },
   { value: "suspended", label: "Suspended", is: (u) => u.suspended },
 ];
 
 const planOf = (u: Row) => planCodeOf(u.planKey || "FREE");
 
-/** Everyone who has an account: plan, how they signed up, last sign-in, suspended or not. */
+/** Everyone who has an account: plan, how they signed up, when they last used the app, suspended or not. */
 export function Users() {
   const [q, setQ] = useState("");
   const [plan, setPlan] = useState("All");
@@ -122,12 +127,12 @@ export function Users() {
               ),
             },
             {
-              label: "Last sign-in",
+              label: "Last active",
               cell: (u) => (
                 <>
-                  <div>{u.lastSignInAt ? fromNow(u.lastSignInAt) : "Never"}</div>
-                  <div className="whitespace-nowrap text-xs text-muted-foreground">
-                    {u.activeSessions ? "Signed in now, " : ""}{num(u.signIns30d)} in 30 days
+                  <div title={fmtDate(lastActive(u))}>{u.live ? <LiveDot /> : lastActive(u) ? fromNow(lastActive(u)) : "Never"}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {u.live ? u.liveOn : u.lastSignInAt ? `Signed in ${fromNow(u.lastSignInAt)}` : "Never signed in"}
                   </div>
                 </>
               ),

@@ -1,7 +1,7 @@
 import {
-  Activity, BadgeCheck, Ban, Banknote, BarChart3, Bell, Bot, Briefcase, CalendarDays, Clock, Coins, CreditCard, FileText,
+  Activity, BadgeCheck, Ban, Banknote, BarChart3, Bell, Bot, Brain, Briefcase, CalendarDays, Clock, Coins, CreditCard, FileText,
   Gauge, Gift, Globe2, History, Home, Inbox, Layers, LifeBuoy, Lightbulb, Link2, ListChecks, LogIn, Mail, MailCheck, MailPlus, MapPin,
-  Megaphone, MessageSquare, Mic, Package, Receipt, Settings2, ShieldCheck, SlidersHorizontal, Smartphone, Star, Tags, ToggleRight, TrendingUp, Trophy,
+  Megaphone, MessageSquare, Mic, Package, PenLine, Receipt, Rocket, Settings2, ShieldCheck, SlidersHorizontal, Smartphone, Star, Tags, ToggleRight, TrendingUp, Trophy,
   UserCog, Users, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -46,6 +46,18 @@ export const PAGES = {
           "For someone who will talk about us, make a link of their own under Creator links.",
           "WhatsApp and some apps don't say where a link was, so those people count as direct.",
           "To see them apart, add a name to the link you share: finitezen.com/?utm_source=whatsapp",
+        ],
+      },
+      {
+        id: "live",
+        label: "Live",
+        icon: Zap,
+        what: "Who is using the app at this moment, and who used it, how long and for what.",
+        tips: [
+          "Live means the app is open in front of them and they touched it in the last 5 minutes.",
+          "Time counts only while they use it. A forgotten tab isn't counted.",
+          "Someone who signs out, or loses the internet, stays on the list for up to a minute.",
+          "Press a name to see every time that person used the app.",
         ],
       },
       {
@@ -332,12 +344,105 @@ export const PAGES = {
       },
     ],
   },
+  sales: {
+    path: "/sales",
+    title: "Sales agent",
+    icon: Rocket,
+    parts: [
+      {
+        id: "today",
+        label: "Today",
+        icon: ListChecks,
+        what: "How far the goal is, what it did, what is wrong, and what waits for you.",
+        tips: [
+          "Off: it does nothing. Ask me: it finds and writes, and you press send. By itself: it does all of it.",
+          "It looks at its own numbers every morning, puts right what it can and writes down what it did.",
+          "The goal is counted in plans really paid by people it wrote to, never in mails sent.",
+        ],
+      },
+      {
+        id: "replies",
+        label: "Replies",
+        icon: Inbox,
+        what: "Who wrote back, what they want, and the answer it suggests.",
+        tips: [
+          "A discount, a call, a complaint or anything unclear always waits for you.",
+          "No and stop hold for good. Nobody who said it is written to again, whatever list they are on.",
+          "Asked whether a person writes, it says that it is an AI assistant. That can't be switched off.",
+        ],
+      },
+      {
+        id: "people",
+        label: "People",
+        icon: Users,
+        what: "Everyone it found and everyone you brought, and how far each of them got.",
+        tips: ["Bring your own list with Bring people: paste a table or choose a CSV file.", "Tick people, or take everyone the list shows, to send them a mail of your own."],
+      },
+      {
+        id: "mails",
+        label: "Mails",
+        icon: Mail,
+        what: "Every mail, word for word: change it, send it to yourself first, copy it, stop it.",
+        tips: ["Follow-ups go on by themselves until someone answers.", "A mail that didn't pass the checks waits here with the reason."],
+      },
+      {
+        id: "linkedin",
+        label: "LinkedIn",
+        icon: Link2,
+        what: "Messages it wrote for LinkedIn. You copy and send them, then say so here.",
+        tips: ["LinkedIn closes accounts that send by robot, so this step stays with you. Ten take about ten minutes.", "Paste what they answered, and it goes on from there."],
+      },
+      {
+        id: "problems",
+        label: "Problems",
+        icon: Lightbulb,
+        what: "What goes wrong, why it thinks so, what it changed, and whether that helped.",
+        tips: [
+          "It looks for the reason itself, from what people wrote back and the numbers, and says how sure it is.",
+          "“It helped” is only said when luck would hardly do the same. With few people it says that it is too early.",
+          "What only you can change (the product, the price, the website) is marked “Needs you”.",
+        ],
+      },
+      {
+        id: "strategies",
+        label: "Strategies",
+        icon: Brain,
+        what: "The ways it tries, what came of each, and what it learned. It never forgets one.",
+        tips: [
+          "A way that gets answers is given more people by itself.",
+          "One is ended after about 40 people without anyone interested, or when too many say stop.",
+          "Then it thinks up a new one. One like an old one is refused.",
+        ],
+      },
+      {
+        id: "prompts",
+        label: "Prompts",
+        icon: PenLine,
+        what: "What it knows about the product and how it writes. Change it, try it, go back.",
+        tips: ["Try writes one to a real person without sending or keeping it.", "The rules (stop when asked, no made-up numbers, the daily limit) are not in here, so they can't be changed by accident."],
+      },
+      {
+        id: "report",
+        label: "Report",
+        icon: BarChart3,
+        what: "From written to, to paid: by strategy, by where people came from, and what it cost.",
+        tips: ["Someone counts as not answered after six days.", "Every Monday the week is written down here, and mailed to you when you gave an address."],
+      },
+      {
+        id: "setup",
+        label: "Setup",
+        icon: Settings2,
+        what: "The mailbox, the AI, where people are found, and how much it may do.",
+      },
+    ],
+  },
 } satisfies Record<string, AdminPage>;
 
 /** The menu, in order. */
 export const MENU: { label: string | null; pages: AdminPage[] }[] = [
   { label: null, pages: [PAGES.home] },
   { label: "People", pages: [PAGES.people, PAGES.creators, PAGES.messages, PAGES.notifications] },
+  { label: "Marketing", pages: [PAGES.sales] },
   { label: "Plans and money", pages: [PAGES.plans, PAGES.credits, PAGES.money] },
   { label: "The app", pages: [PAGES.agent, PAGES.interviews, PAGES.activity, PAGES.security] },
 ];
@@ -352,7 +457,7 @@ export const PERSON_PARTS: Part[] = [
   },
   { id: "credits", label: "Credits", icon: Coins, what: "What they have left, and giving, removing or refunding credits." },
   { id: "usage", label: "Usage", icon: Gauge, what: "What they've used, against what their plan allows." },
-  { id: "activity", label: "Activity", icon: Activity, what: "Their hiring jobs, CVs, emails and chats." },
+  { id: "activity", label: "Activity", icon: Activity, what: "When they used the app and for what, and their hiring jobs, CVs, emails and chats." },
   { id: "mailboxes", label: "Mailboxes", icon: MailCheck, what: "The mailboxes they connected." },
   { id: "feedback", label: "Messages", icon: Inbox, what: "Help requests and feedback they sent." },
   { id: "history", label: "History", icon: History, what: "When they signed in, and every change to their account." },

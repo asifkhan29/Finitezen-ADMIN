@@ -327,7 +327,7 @@ function summary(row: NotificationRow, s: NotificationSetting, audiences: string
       ? "to everyone"
       : `to ${s.audience.map((a) => AUDIENCE_LABEL[a] || a).join(", ")}`;
   if (row.type === "WELCOME") return `${how}, ${who}, once, straight after signing up.`;
-  const until = row.type === "PROFILE_REMINDER" ? `, until the profile is complete (${s.stopAfterDays ?? 7} days at most)` : "";
+  const until = row.type === "PROFILE_REMINDER" ? `, until the profile is complete (${s.stopAfterDays ?? 7} days at most)${s.frequency === "WEEKLY" ? "" : ", the first about 3 hours after signing up"}` : "";
   const when = row.scheduled
     ? `${s.frequency === "WEEKLY" ? `every ${WEEKDAYS[(s.weekday || 1) - 1]}` : "every day"} at ${hourLabel(s.hour)}${until}`
     : s.everyHours > 0
@@ -350,7 +350,7 @@ function TrialEmails({ on }: { on: boolean }) {
       title="Free trial emails"
       sub={
         on
-          ? "On. Each goes once, at most one a day, in the person's own morning, and never for something already done."
+          ? "On, after the profile is complete. Each goes once, one a day in the person's own morning, and never for something already done."
           : "Off. Read each one here first, then turn on Email for \"Free trial emails\" under Staying in touch."
       }
     >

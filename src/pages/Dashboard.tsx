@@ -1,3 +1,4 @@
+import { changeName } from "@/components/admin/plainNames";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, Bot, CheckCircle2, CircleAlert, FileText, Inbox, LifeBuoy, Mail, Mic, Search, Sparkles, Star, UploadCloud, UserPlus, Video } from "lucide-react";
@@ -6,10 +7,11 @@ import { adminDashboardApi, DashboardMetricsResponse } from "@/components/admin/
 import type { MoneyTaken } from "@/components/admin/api/adminPaymentService";
 import { adminApi, PanelSecurity, PaymentSettingsView, Platform } from "@/components/admin/api/adminApi";
 import { adminCreditsApi, CreditsOverview } from "@/components/admin/api/adminCreditsApi";
-import { Bars, DAYS_OPTIONS, DayColumns, Empty, ErrorBox, fromNow, Loading, money, num, useLoad } from "@/components/admin/kit";
+import { Bars, DAYS_OPTIONS, DayColumns, Empty, ErrorBox, fmtDate, fromNow, Loading, money, num, useLoad } from "@/components/admin/kit";
 import { Page } from "@/components/admin/page";
 import { PAGES } from "@/components/admin/pages";
 import { Choices } from "@/components/admin/strip";
+import { LiveNow, useLiveNow } from "./LiveNow";
 import { Visitors } from "./Visitors";
 import { WhoDidWhat } from "./WhoDidWhat";
 
@@ -50,6 +52,7 @@ export function Dashboard() {
     ]);
     return { credits, payments, security };
   }, []);
+  const live = useLiveNow();
   const m = metrics.data;
   const p = platform.data;
 
@@ -86,7 +89,7 @@ export function Dashboard() {
         stats={[
           { label: "People", value: m ? num(m.totalUsers) : "…", sub: p ? `${num(p.accounts.new)} new in ${p.days} days` : " " },
           { label: "Paying", value: m ? num(paying) : "…", sub: m ? `${Math.round((paying / total) * 100)}% of everyone` : " " },
-          { label: "Here this week", value: p ? num(p.activeUsers.last7Days) : "…", sub: p ? `${num(p.activeUsers.today)} today` : " " },
+          { label: "Live now", value: live.data ? num(live.data.people.length) : live.error ? "—" : "…", sub: p ? `${num(p.activeUsers.today)} in 24 hours, ${num(p.activeUsers.last7Days)} in 7 days` : " " },
           {
             label: "Money taken",
             value: !m ? "…" : m.taken ? <MoneyBoth taken={m.taken} /> : money(Math.round((m.totalRevenue || 0) * 100), "usd"),
@@ -95,6 +98,7 @@ export function Dashboard() {
         ]}
         show={{
           today: needsNumbers(() => <NeedsALook todos={list} checking={checking} />),
+          live: <LiveNow live={live} />,
           did: <WhoDidWhat />,
           from: <Visitors />,
           visits: (
@@ -271,8 +275,8 @@ function Latest({ m }: { m: Metrics }) {
         <ol className="divide-y">
           {m.recentActivity.map((a, i) => (
             <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-3 text-sm sm:px-5">
-              <span className="min-w-0 break-words"><span className="font-semibold">{a.who}</span> <span className="text-muted-foreground">{a.action}</span></span>
-              <span className="text-xs text-muted-foreground" title={a.ts}>{fromNow(a.ts.replace(" ", "T")) || a.ts}</span>
+              <span className="min-w-0 break-words"><span className="font-semibold">{a.who !== "System Node" ? a.who : a.action.startsWith("ADMIN_") ? "Admin" : "System"}</span>{" "}<span className="text-muted-foreground">{changeName(a.action)}</span></span>
+              <span className="text-xs text-muted-foreground" title={fmtDate(a.ts)}>{fromNow(a.ts) || a.ts}</span>
             </li>
           ))}
         </ol>
