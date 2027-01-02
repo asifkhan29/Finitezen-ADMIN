@@ -8,7 +8,7 @@ export type LeadStatus =
 export type LeadSource = "EXA" | "SERPER" | "APOLLO" | "OWN" | "ADMIN";
 export type MailState = "WAITING" | "QUEUED" | "SENDING" | "SENT" | "FAILED" | "STOPPED" | "RECEIVED";
 export type MailKind = "FIRST" | "FOLLOW_UP" | "ANSWER" | "OWN" | "CARE" | "THEIRS";
-export type Channel = "EMAIL" | "LINKEDIN";
+export type Channel = "EMAIL" | "LINKEDIN" | "WHATSAPP";
 export type Job = "MORNING" | "RESEARCH" | "PEOPLE" | "WRITE" | "READ";
 
 export type Funnel = {
@@ -83,6 +83,10 @@ export type SalesSettings = {
   useExa: boolean;
   useSerper: boolean;
   searchesPerDay: number;
+  /** Small recruitment agencies are looked for and written to as well. */
+  agencies: boolean;
+  /** Searches a day for agencies, on top of searchesPerDay. */
+  agencySearchesPerDay: number;
   apolloSet: boolean;
   apolloPerMonth: number;
   checkerSet: boolean;
@@ -122,11 +126,43 @@ export type LeadRow = {
   answeredAt?: string | null;
   strategy?: string | null;
   createdAt?: string | null;
+  /** AGENCY: at a small recruitment agency. Empty or FREELANCER: recruits alone. */
+  audience?: Audience | null;
+  /** The agency's name, when it is known. */
+  agency?: string | null;
 };
 
-export type Lead = LeadRow & {
+export type Audience = "FREELANCER" | "AGENCY";
+
+/** What is known of someone's agency: each value with the page it was read on. */
+export type AgencyProfile = {
+  name?: string | null;
+  nameFrom?: string | null;
+  website?: string | null;
+  websiteFrom?: string | null;
+  size?: string | null;
+  sizeFrom?: string | null;
+  sectors: string[];
+  sectorsFrom?: string | null;
+  role?: "OWNER" | "RECRUITER" | null;
+  roleWord?: string | null;
+  roleFrom?: string | null;
+  suits: boolean;
+  fit?: string | null;
+};
+
+export type Lead = Omit<LeadRow, "agency"> & {
+  agency?: AgencyProfile | null;
   code: string;
   phone?: string | null;
+  /** Their WhatsApp number, only once they agreed to WhatsApp. */
+  whatsapp?: string | null;
+  whatsappWhy?: string | null;
+  whatsappInAt?: string | null;
+  whatsappOutAt?: string | null;
+  /** Days they opened the site through our link. */
+  clicks?: number;
+  clickedAt?: string | null;
   facts: { text: string; link?: string | null }[];
   agreed: boolean;
   byHand: boolean;
@@ -257,6 +293,8 @@ export type Strategy = {
   wrongIf?: string | null;
   /** It begins with a position they posted, so only people with such a post get it. */
   needsPost?: boolean;
+  /** Written for people at small agencies; the others are for freelancers. */
+  forAgencies?: boolean;
   searches: string[];
   basedOn: string[];
   madeBy?: string | null;
@@ -265,10 +303,10 @@ export type Strategy = {
   createdAt?: string | null;
   endedAt?: string | null;
 };
-export type StrategyChange = Partial<Pick<Strategy, "name" | "idea" | "lever" | "who" | "opening" | "offer" | "ask" | "form" | "needsPost" | "searches" | "state">>;
+export type StrategyChange = Partial<Pick<Strategy, "name" | "idea" | "lever" | "who" | "opening" | "offer" | "ask" | "form" | "needsPost" | "forAgencies" | "searches" | "state">>;
 export type Way = { strategy: Strategy; numbers?: Funnel | null; share?: number | null; example?: string | null };
 
-export type PromptKey = "BRIEF" | "PEOPLE" | "FIRST_MAIL" | "FOLLOW_UP" | "ANSWER" | "LINKEDIN" | "CARE" | "THINK" | "WHY" | "REVIEW" | "RESEARCH";
+export type PromptKey = "BRIEF" | "PEOPLE" | "FIRST_MAIL" | "FOLLOW_UP" | "ANSWER" | "AGENCY_PEOPLE" | "AGENCY_FIRST" | "LINKEDIN" | "CARE" | "THINK" | "WHY" | "REVIEW" | "RESEARCH";
 export type Prompt = {
   key: PromptKey;
   label: string;
@@ -308,6 +346,53 @@ export type Lesson = {
   changed?: string | null;
 };
 
+/** Sales' own keys: never the keys themselves, only whether one rests and why. */
+export type KeyView = { name: string; restsUntil?: string | null; why?: string | null };
+export type SalesKeys = { serper: KeyView[]; exa: KeyView[]; siteSerper: boolean; siteExa: boolean; more: AiAccount[]; moreRests: KeyView[]; backupRest: KeyView; most: number };
+export type AiAccountChange = { baseUrl?: string; model?: string; key?: string; inPrice?: number; outPrice?: number };
+/** By place: null leaves a key as it is, "" takes it out. */
+export type KeysChange = { serper?: (string | null)[]; exa?: (string | null)[]; more?: (AiAccountChange | null)[]; rested?: boolean };
+
+/** A mailbox that writes: 0 is the first. Each has its own day's number, grown from its own first mail. */
+export type MailboxRow = { slot: number; mailbox: string; connected: boolean; since?: string | null; lostAt?: string | null; sentToday: number; cap: number; firstSentAt?: string | null; restsUntil?: string | null; why?: string | null };
+
+export type ScoreDay = { day: string; signups: number; purchases: number; visits: number; points: number; hit: boolean };
+export type Rank = "BRONZE" | "SILVER" | "GOLD" | "PLATINUM" | "DIAMOND" | "MASTER" | "LEGEND";
+/** The agent's scoreboard: only what the people it wrote to did. */
+export type Score = {
+  target: number; today: ScoreDay; yesterday: ScoreDay; week: ScoreDay[]; seasonPoints: number; rank: Rank; next?: Rank | null; toNext: number;
+  streak: number; hitDays: number; best?: ScoreDay | null; reach: number; perSignup: number; measured: boolean;
+  signupPoints: number; purchasePoints: number; visitPoints: number; raiseTarget: boolean;
+};
+export type TargetChange = Partial<{ signupTarget: number; signupPoints: number; purchasePoints: number; visitPoints: number; raiseTarget: boolean }>;
+
+export type WhatsappProvider = "OFF" | "META" | "GUPSHUP" | "TWILIO";
+export type WhatsappSettings = {
+  provider: WhatsappProvider;
+  metaUrl?: string | null;
+  metaPhoneId?: string | null;
+  metaTokenSet: boolean;
+  metaHeader?: string | null;
+  metaSecretSet: boolean;
+  gupshupApp?: string | null;
+  gupshupKeySet: boolean;
+  gupshupNumber?: string | null;
+  twilioSid?: string | null;
+  twilioTokenSet: boolean;
+  twilioNumber?: string | null;
+  template?: string | null;
+  language?: string | null;
+  templateText?: string | null;
+  perDay: number;
+  hook?: string | null;
+  agreed: number;
+};
+export type WhatsappChange = Partial<{
+  provider: WhatsappProvider; metaUrl: string; metaPhoneId: string; metaToken: string; metaHeader: string; metaSecret: string;
+  gupshupApp: string; gupshupKey: string; gupshupNumber: string; twilioSid: string; twilioToken: string; twilioNumber: string;
+  template: string; language: string; templateText: string; perDay: number;
+}>;
+
 const BASE = "/api/admin/sales";
 
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -333,9 +418,19 @@ export const adminSalesApi = {
   settings: () => request<SalesSettings>("/settings"),
   save: (s: SettingsChange) => request<SalesSettings>("/settings", "PUT", s),
   testAi: (backup: boolean) => request<{ said: string }>(`/settings/test-ai?backup=${backup}`, "POST"),
-  connect: () => request<{ url: string }>("/mailbox/start", "POST", { origin: window.location.origin }),
+  testAccount: (which: number) => request<{ said: string }>(`/settings/test-ai?which=${which}`, "POST"),
+  keys: () => request<SalesKeys>("/settings/keys"),
+  score: () => request<Score>("/score"),
+  saveTarget: (t: TargetChange) => request<Score>("/settings/target", "PUT", t),
+  saveKeys: (k: KeysChange) => request<SalesKeys>("/settings/keys", "PUT", k),
+  whatsapp: () => request<WhatsappSettings>("/settings/whatsapp"),
+  saveWhatsapp: (w: WhatsappChange) => request<WhatsappSettings>("/settings/whatsapp", "PUT", w),
+  testWhatsapp: (to: string) => request<{ said: string }>("/settings/whatsapp/test", "POST", { to }),
+  whatsappYes: (p: string, number: string, yes: boolean) => request<Person>(`/people/${id(p)}/whatsapp`, "POST", { number, yes }),
+  connect: (slot = 0) => request<{ url: string }>("/mailbox/start", "POST", { origin: window.location.origin, slot }),
+  mailboxes: () => request<MailboxRow[]>("/mailboxes"),
   connected: (code: string, state: string) => request<{ mailbox: string }>("/mailbox/finish", "POST", { code, state }),
-  disconnect: () => request<SalesSettings>("/mailbox/disconnect", "POST"),
+  disconnect: (slot = 0) => request<SalesSettings>(`/mailbox/disconnect?slot=${slot}`, "POST"),
 
   people: (f: PeopleFilter, page: number) => request<Paged<LeadRow> & { byStatus: Record<string, number>; lists: string[] }>(`/people${query({ ...f, page })}`),
   person: (p: string) => request<Person>(`/people/${id(p)}`),
@@ -344,7 +439,7 @@ export const adminSalesApi = {
   blockPerson: (p: string) => request<Person>(`/people/${id(p)}/block`, "POST", {}),
   deletePerson: (p: string) => request<unknown>(`/people/${id(p)}`, "DELETE"),
   theySaid: (p: string, text: string) => request<Person>(`/people/${id(p)}/linkedin-reply`, "POST", { text }),
-  bring: (b: { text: string; list: string; country: string; agreed: boolean; save: boolean }) => request<Imported>("/people/import", "POST", b),
+  bring: (b: { text: string; list: string; country: string; agreed: boolean; save: boolean; whatsapp?: boolean }) => request<Imported>("/people/import", "POST", b),
 
   mails: (f: { state?: MailState | ""; kind?: MailKind | ""; channel?: Channel | ""; q?: string }, page: number) =>
     request<Paged<MailRow> & { byState: Record<string, number> }>(`/mails${query({ ...f, page })}`),

@@ -184,7 +184,7 @@ export const PAGES = {
         icon: Tags,
         what: "Pick a plan to see its price, what it includes, and whether it is on sale.",
         tips: [
-          "Paid plans are sold in India for now, through Razorpay. A plan needs a Razorpay plan for India's price before anyone can buy it.",
+          "Each country's price needs its own Razorpay plan before anyone there can buy it. The buttons under a plan make them.",
           "What each plan includes is set under Limits here, and under Credits in the menu.",
         ],
       },
@@ -245,7 +245,7 @@ export const PAGES = {
         label: "Taking payments",
         icon: ToggleRight,
         what: "Whether Razorpay and Stripe can take new payments, and who can buy.",
-        tips: ["If India can't buy a plan, the line under India says why, and what to fix first."],
+        tips: ["If a country can't buy a plan, the line under it says why, and what to fix first."],
       },
       {
         id: "costs",

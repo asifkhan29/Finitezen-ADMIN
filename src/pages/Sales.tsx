@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Copy, OctagonAlert, RefreshCw, Settings2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import { adminSalesApi, LEAD_STATUS, type Funnel, type Job, type Mode, type Note, type Talk, type Today } from "@/components/admin/api/adminSalesApi";
+import { adminSalesApi, LEAD_STATUS, type Funnel, type Job, type Mode, type Note, type Score, type Talk, type Today } from "@/components/admin/api/adminSalesApi";
 import { Btn, DayColumns, Empty, ErrorBox, fmtDate, fromNow, inputCls, Loading, num, usd, useLoad, useToast } from "@/components/admin/kit";
 import { Page } from "@/components/admin/page";
 import { PAGES } from "@/components/admin/pages";
@@ -139,6 +139,8 @@ function TodayPart({ load }: { load: ReturnType<typeof useLoad<Today>> }) {
           </div>
         </div>
       </Section>
+
+      <Scoreboard />
 
       {t.asks.questions > 0 && <AsksYou mode={t.mode} say={toast.show} onChange={reload} />}
 
@@ -302,7 +304,7 @@ function TalkCard({ t, onDone, say, onPerson }: { t: Talk; onDone: () => void; s
   return (
     <Section
       title={<button type="button" onClick={onPerson} className="text-left hover:underline">{t.theirs.name || m.from || "Someone"}</button>}
-      sub={[linkedin ? "LinkedIn" : m.from, t.theirs.city, t.theirs.strategy && `written to with “${t.theirs.strategy}”`].filter(Boolean).join(" · ")}
+      sub={[linkedin ? "LinkedIn" : m.channel === "WHATSAPP" ? `WhatsApp +${m.from}` : m.from, t.theirs.city, t.theirs.strategy && `written to with “${t.theirs.strategy}”`].filter(Boolean).join(" · ")}
       action={<>{meaning && <Pill tone={meaning.tone}>{meaning.label}</Pill>}{t.status && LEAD_STATUS[t.status].label !== meaning?.label && <Pill>{LEAD_STATUS[t.status].label}</Pill>}<span className="text-xs text-muted-foreground">{fromNow(m.createdAt)}</span></>}
     >
       <div className="space-y-3 p-4 text-sm sm:p-5">
@@ -379,5 +381,74 @@ export function FunnelRow({ f }: { f: Funnel }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+// ── its scoreboard ─────────────────────────────────────────────────────
+
+const RANK_WORD = (r: string) => r.charAt(0) + r.slice(1).toLowerCase();
+
+/** Today against the target, the week, and its rank this month. Only what the people it wrote to did counts. */
+function Scoreboard() {
+  const { data: s, error, reload, setData } = useLoad(() => adminSalesApi.score(), []);
+  const [edit, setEdit] = useState(false);
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!s) return null;
+  const need = Math.ceil(s.target * s.perSignup);
+  return (
+    <Section
+      title="Its score"
+      sub={`Only what the people it wrote to did. A sign-up is ${s.signupPoints} point, a purchase ${s.purchasePoints}, a visit through its link ${s.visitPoints}. The month is a season.`}
+      action={<Btn onClick={() => setEdit((e) => !e)}>{edit ? "Close" : "Change the target"}</Btn>}
+    >
+      <div className="space-y-4 p-4 sm:p-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <Stat label="Sign-ups today" value={`${num(s.today.signups)} of ${num(s.target)}`} sub={`${num(s.today.purchases)} purchases, ${num(s.today.visits)} opened its link`} />
+          <Stat label="Points today" value={num(s.today.points)} sub={`yesterday ${num(s.yesterday.points)}${s.yesterday.hit ? ", target reached" : ""}`} />
+          <Stat label="Rank this month" value={RANK_WORD(s.rank)} sub={s.next ? `${num(s.seasonPoints)} points, ${num(s.toNext)} to ${RANK_WORD(s.next)}` : `${num(s.seasonPoints)} points, the highest`} />
+          <Stat label="Streak" value={`${num(s.streak)} days`} sub={`target reached on ${s.hitDays} of the last 7`} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {s.measured ? "So far one sign-up took" : "As a guess from usual numbers, one sign-up takes"} about {num(s.perSignup)} people written to, so {num(s.target)} a day needs about {num(need)} new people a day. One mailbox reaches about {num(Math.round(s.reach))}.
+          {need > s.reach ? " The rest has to come from more people saying yes, or more mailboxes: the target never makes it send more or press harder." : ""}
+        </p>
+        {edit && <TargetForm s={s} onNew={(n) => { setData(n); setEdit(false); }} />}
+      </div>
+    </Section>
+  );
+}
+
+function TargetForm({ s, onNew }: { s: Score; onNew: (s: Score) => void }) {
+  const [v, setV] = useState({ signupTarget: s.target, signupPoints: s.signupPoints, purchasePoints: s.purchasePoints, visitPoints: s.visitPoints });
+  const [raise, setRaise] = useState(s.raiseTarget);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const put = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.valueAsNumber });
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setFailed(null);
+        try {
+          onNew(await adminSalesApi.saveTarget({ ...v, raiseTarget: raise }));
+        } catch (x: any) {
+          setFailed(x?.message || "That didn't work.");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <label className="text-xs font-semibold text-muted-foreground">Sign-ups a day<input type="number" min={0} max={1000} required value={v.signupTarget} onChange={put("signupTarget")} className={inputCls} /></label>
+        <label className="text-xs font-semibold text-muted-foreground">Points for a sign-up<input type="number" min={0} max={100} required value={v.signupPoints} onChange={put("signupPoints")} className={inputCls} /></label>
+        <label className="text-xs font-semibold text-muted-foreground">Points for a purchase<input type="number" min={0} max={100} required value={v.purchasePoints} onChange={put("purchasePoints")} className={inputCls} /></label>
+        <label className="text-xs font-semibold text-muted-foreground">Points for a visit<input type="number" min={0} max={100} required value={v.visitPoints} onChange={put("visitPoints")} className={inputCls} /></label>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={raise} onChange={(e) => setRaise(e.target.checked)} /> Raise the target by one after it is reached on 5 of 7 days</label>
+      {failed && <ErrorBox message={failed} />}
+      <Btn type="submit" tone="primary" busy={busy}>Save</Btn>
+    </form>
   );
 }

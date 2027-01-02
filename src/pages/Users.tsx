@@ -146,6 +146,11 @@ export function Users() {
                     {[u.country && (COUNTRY_NAME[u.country as keyof typeof COUNTRY_NAME] || u.country), u.signedUpWith === "GOOGLE" ? "with Google" : "with email"].filter(Boolean).join(", ")}
                     {!u.emailVerified && <span className="font-medium text-amber-700 dark:text-amber-400">, not finished</span>}
                   </div>
+                  {u.hiringCountry && (
+                    <div className="text-xs text-muted-foreground">
+                      Hires in {COUNTRY_NAME[u.hiringCountry as keyof typeof COUNTRY_NAME] || u.hiringCountry}
+                    </div>
+                  )}
                 </>
               ),
             },

@@ -33,19 +33,20 @@ import { Referrals } from "./Referrals";
                  start one
    Plans         monthly credits and included mailboxes per plan
    Packs         top-ups: add, change, take off sale, delete. Their price is
-                 credits x the top-up rate, plus GST, paid as a one-time
+                 credits x the top-up rate, paid as a one-time
                  Razorpay order, so no Razorpay plan or price id is needed
    Refer and earn   credits for inviting friends, and accounts held back
                  (Referrals.tsx)
 
-   Plans and top-ups are sold in India only for now; other countries see
-   "coming soon" and can still use the free trial.
+   This page prices India, in rupees. Accounts that hire in the US or Saudi
+   Arabia have their own prices, in dollars and riyals (the Plans page, and
+   PlanPricing on the server for the top-ups).
 
    Every change applies within seconds, with no deploy. A change that would
    sell anything below cost is refused by the server; this page shows what
    would lose money and asks before saving it anyway. */
 
-/** Plans and top-ups are sold in India only for now. */
+/** The country these rupee prices are for. */
 const COUNTRIES = ["IN"] as const;
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -208,7 +209,6 @@ function AiBilling({ o }: { o: CreditsOverview }) {
         <div className="px-card p-4 sm:p-5" data-top-up-rate>
           <p className="text-sm text-muted-foreground">One top-up credit in India</p>
           <p className="mt-1 text-2xl font-semibold tracking-[-0.03em]">₹{(top.paisePerCredit / 100).toFixed(2)}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">Before GST: {top.gstPercent}% is added at checkout.</p>
           <p className="mt-2 text-xs text-muted-foreground">{top.about}</p>
         </div>
       )}
@@ -254,8 +254,8 @@ const RATE_FIELDS: {
   },
   {
     key: "topUpPaisePerCredit",
-    label: "Top-up price per credit (₹, before GST)",
-    help: "What a top-up credit costs in India before GST (₹0.10 to ₹1,000). 18% GST is added at checkout. Every pack's price follows it.",
+    label: "Top-up price per credit (₹)",
+    help: "What a top-up credit costs in India (₹0.10 to ₹1,000). No tax is added. Every pack's price follows it.",
     min: 0.1,
     max: 1000,
     step: 0.05,
@@ -717,16 +717,15 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
               cell: (p) => (
                 <span data-pack-price>
                   {p.india ? (
-                    <>
-                      <span className="font-medium">{p.india.shown}</span>
-                      {p.india.taxNote && <span className="block text-xs text-muted-foreground">{p.india.taxNote}</span>}
-                    </>
+                    <span className="font-medium">{p.india.shown}</span>
                   ) : (
                     "—"
                   )}
                 </span>
               ),
             },
+            { label: "US", cell: (p) => <span data-pack-us>{p.us?.shown ?? "Not sold"}</span> },
+            { label: "Saudi Arabia", cell: (p) => <span data-pack-sa>{p.sa?.shown ?? "Not sold"}</span> },
             { label: "On sale", cell: (p) => (p.active ? <Pill tone="ok">On sale</Pill> : <Pill>Off sale</Pill>) },
             {
               label: "Change",
@@ -744,7 +743,7 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
         />
       </Section>
       <Explain title="How top-up prices work">
-        <p>A pack's price is its credits times the top-up price in Settings, plus 18% GST at checkout. Sold in India only.</p>
+        <p>In India a pack&apos;s price is its credits times the top-up price in Settings. In the US and Saudi Arabia it is the price typed on the pack. No tax is added anywhere.</p>
         <p>It's a one-time Razorpay payment, so a pack needs no Razorpay plan.</p>
         <p>Taking a pack off sale or deleting it keeps the credits people already bought.</p>
       </Explain>
@@ -771,12 +770,20 @@ function Packs({ o, run, onChanged }: { o: CreditsOverview; run: Run; onChanged:
   );
 }
 
-/** "200 credits sell for ₹400.00 + GST (₹472.00 at checkout)." from the top-up rate. */
+/** "19" or "19.50" as typed, in cents or halalas. Empty is 0: not sold there. Null when it isn't a price. */
+function minor(typed: string): number | null {
+  const t = typed.trim();
+  if (!t) return 0;
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(t)) return null;
+  const n = Math.round(Number(t) * 100);
+  return n >= 100 ? n : null;
+}
+
+/** "200 credits sell for ₹400.00." from the top-up rate. */
 function packPriceLine(credits: number, paisePerCredit: number | undefined): string {
   if (!paisePerCredit || !(credits > 0)) return "";
   const rupees = (credits * paisePerCredit) / 100;
-  const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${fmtCredits(credits)} credits sell for ₹${fmt(rupees)} + GST (₹${fmt(Math.round(rupees * 118) / 100)} at checkout).`;
+  return `${fmtCredits(credits)} credits sell for ₹${rupees.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`;
 }
 
 function PackDialog({
@@ -793,6 +800,8 @@ function PackDialog({
   topUpPaise?: number;
 }) {
   const [p, setP] = useState<CreditPack>(start);
+  const [usd, setUsd] = useState(start.us ? String(start.us.totalMinor / 100) : "");
+  const [sar, setSar] = useState(start.sa ? String(start.sa.totalMinor / 100) : "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -802,6 +811,10 @@ function PackDialog({
     if (!p.name.trim()) return setErr("Give it a name.");
     if (!(p.credits > 0)) return setErr("Credits must be more than 0.");
     if (!(p.validityDays > 0)) return setErr("It has to last at least a day.");
+    const us = minor(usd);
+    const sa = minor(sar);
+    if (us === null) return setErr("US price: a number from 1, like 19. Leave it empty to not sell it there.");
+    if (sa === null) return setErr("Saudi price: a number from 1, like 75. Leave it empty to not sell it there.");
     setBusy(true);
     setErr(null);
     try {
@@ -812,6 +825,7 @@ function PackDialog({
             description: p.description?.trim() || null,
             credits: p.credits,
             validityDays: p.validityDays,
+            prices: { US: { amountMinor: us, currency: "USD" }, SA: { amountMinor: sa, currency: "SAR" } },
             active: p.active,
             sortOrder: p.sortOrder,
             allowLoss,
@@ -856,6 +870,14 @@ function PackDialog({
             and no Razorpay price id to add.
           </p>
         </div>
+        <label className="grid content-start gap-1.5">
+          <span className="font-medium">US price ($)</span>
+          <input className={inputCls} inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} placeholder="Empty: not sold there" />
+        </label>
+        <label className="grid content-start gap-1.5">
+          <span className="font-medium">Saudi price (SAR)</span>
+          <input className={inputCls} inputMode="decimal" value={sar} onChange={(e) => setSar(e.target.value)} placeholder="Empty: not sold there" />
+        </label>
         <label className="grid content-start gap-1.5">
           <span className="font-medium">Order on the page</span>
           <input className={inputCls} type="number" value={p.sortOrder} onChange={(e) => setP({ ...p, sortOrder: Math.floor(Number(e.target.value) || 0) })} />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Plus, Upload } from "lucide-react";
 
 import {
-  adminSalesApi, LEAD_STATUS, MAIL_KIND, MAIL_STATE, SOURCE, type Imported, type LeadRow, type LeadSource, type LeadStatus, type PeopleFilter, type Person, type PersonChange,
+  adminSalesApi, LEAD_STATUS, MAIL_KIND, MAIL_STATE, SOURCE, type AgencyProfile, type Imported, type LeadRow, type LeadSource, type LeadStatus, type PeopleFilter, type Person, type PersonChange,
 } from "@/components/admin/api/adminSalesApi";
 import { Btn, Confirm, DataTable, Dialog, Empty, ErrorBox, fmtDate, fmtDay, inputCls, Loading, num, Select, useLoad, useToast } from "@/components/admin/kit";
 import { Field, Pill, SearchInput, Section } from "@/components/admin/primitives";
@@ -107,7 +107,7 @@ export function SalesPeople() {
                     </span>
                   ),
                 },
-                { label: "Work", cell: (p) => <span className="block max-w-72">{[p.title, p.company].filter(Boolean).join(", ") || "—"}<Small>{p.city}</Small></span> },
+                { label: "Work", cell: (p) => <span className="block max-w-72">{p.audience === "AGENCY" && <Pill tone="info">Agency</Pill>} {[p.title, p.agency ?? p.company].filter(Boolean).join(", ") || "—"}<Small>{p.city}</Small></span> },
                 { label: "Now", cell: (p) => <><Pill tone={LEAD_STATUS[p.status].tone}>{LEAD_STATUS[p.status].label}</Pill>{p.note && <Small>{p.note}</Small>}</> },
                 { label: "Mails", right: true, cell: (p) => num(p.messages) },
                 { label: "Last", cell: (p) => (p.lastSentAt ? <span className="whitespace-nowrap">{fmtDay(p.lastSentAt)}{p.nextAt && <Small>next {fmtDay(p.nextAt)}</Small>}</span> : "—") },
@@ -197,8 +197,11 @@ function PersonView({ p, onNew, onGone }: { p: Person; onNew: (p: Person) => voi
           <Row k="Work" v={[l.title, l.company].filter(Boolean).join(", ") || "Not known"} />
           <Row k="Where" v={[l.city, l.country].filter(Boolean).join(", ") || "Not known"} />
           {l.phone && <Row k="Phone" v={l.phone} />}
+          {l.whatsapp && <Row k="WhatsApp" v={<>+{l.whatsapp} <span className="text-muted-foreground">({l.whatsappWhy})</span></>} />}
+          {!!l.clicks && <Row k="Opened our link" v={`${l.clicks} ${l.clicks === 1 ? "day" : "days"}, first ${fmtDate(l.clickedAt)}`} />}
           <Row k="Found in" v={l.foundIn?.startsWith("http") ? <a className="text-primary [overflow-wrap:anywhere] hover:underline" href={l.foundIn} target="_blank" rel="noreferrer">{l.foundIn.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)}</a> : l.foundIn || "Not known"} />
           <Row k="Fits" v={`${l.score} of 100: ${l.scoreWhy ?? ""}`} />
+          {l.audience === "AGENCY" && l.agency && <AgencyRows a={l.agency} />}
           {steps.filter(([, at]) => at).map(([k, at]) => <Row key={k} k={k} v={fmtDate(at)} />)}
         </dl>
       )}
@@ -216,6 +219,8 @@ function PersonView({ p, onNew, onGone }: { p: Person; onNew: (p: Person) => voi
           {l.status === "SKIPPED" && l.messages === 0 && !p.blocked && <Btn busy={busy} onClick={() => act(() => adminSalesApi.changePerson(l.id, { status: "READY" }))}>Write to them after all</Btn>}
           {l.status === "READY" && <Btn busy={busy} onClick={() => act(() => adminSalesApi.changePerson(l.id, { status: "SKIPPED" }))}>Not a fit</Btn>}
           {l.messages > 0 && ["WRITTEN", "ANSWERED", "DONE", "NOT_NOW"].includes(l.status) && <Btn busy={busy} onClick={() => act(() => adminSalesApi.changePerson(l.id, { status: "INTERESTED" }))}>Mark as interested</Btn>}
+          {!p.blocked && !l.whatsapp && (l.phone || l.messages > 0) && <Btn busy={busy} onClick={() => { const n = window.prompt("They agreed to WhatsApp? Their number, with the country:", l.phone ?? "+91 "); if (n) act(() => adminSalesApi.whatsappYes(l.id, n, true)); }}>They agreed to WhatsApp</Btn>}
+          {l.whatsapp && <Btn busy={busy} onClick={() => act(() => adminSalesApi.whatsappYes(l.id, "", false))}>No more WhatsApp</Btn>}
           {!p.blocked && <Btn tone="danger" onClick={() => setAsk("block")}>Never write again</Btn>}
           <Btn tone="danger" onClick={() => setAsk("delete")}>Delete</Btn>
         </div>
@@ -226,7 +231,7 @@ function PersonView({ p, onNew, onGone }: { p: Person; onNew: (p: Person) => voi
           {p.mails.length === 0 && <Empty>Nothing yet.</Empty>}
           {p.mails.map((m) =>
             m.state === "SENT" || m.state === "RECEIVED" ? (
-              <Said key={m.id} who={m.kind === "THEIRS" ? "They" : MAIL_KIND[m.kind] + (m.channel === "LINKEDIN" ? " (LinkedIn)" : "") + ": we"} at={m.sentAt ?? m.createdAt} text={(m.subject && m.kind !== "THEIRS" ? `${m.subject}\n\n` : "") + (m.body ?? "")} />
+              <Said key={m.id} who={m.kind === "THEIRS" ? "They" : MAIL_KIND[m.kind] + (m.channel === "LINKEDIN" ? " (LinkedIn)" : m.channel === "WHATSAPP" ? " (WhatsApp)" : "") + ": we"} at={m.sentAt ?? m.createdAt} text={(m.subject && m.kind !== "THEIRS" ? `${m.subject}\n\n` : "") + (m.body ?? "")} />
             ) : (
               <p key={m.id} className="text-xs text-muted-foreground">{MAIL_KIND[m.kind]}: {MAIL_STATE[m.state].label.toLowerCase()}{m.error ? `. ${m.error}` : ""}</p>
             ),
@@ -325,6 +330,7 @@ function Bring({ onClose, onDone }: { onClose: () => void; onDone: (m: string) =
   const [list, setList] = useState("");
   const [country, setCountry] = useState("IN");
   const [agreed, setAgreed] = useState(false);
+  const [whatsapp, setWhatsapp] = useState(false);
   const [seen, setSeen] = useState<Imported | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -333,7 +339,7 @@ function Bring({ onClose, onDone }: { onClose: () => void; onDone: (m: string) =
     setBusy(true);
     setFailed(null);
     try {
-      const r = await adminSalesApi.bring({ text, list, country, agreed, save });
+      const r = await adminSalesApi.bring({ text, list, country, agreed, save, whatsapp });
       if (!save) return setSeen(r);
       onDone(`${num(r.added)} added${r.known ? `, ${num(r.known)} were on the list already` : ""}${r.blocked ? `, ${num(r.blocked)} had asked us to stop` : ""}${r.unreadable ? `, ${num(r.unreadable)} had no address` : ""}.`);
       onClose();
@@ -364,6 +370,7 @@ function Bring({ onClose, onDone }: { onClose: () => void; onDone: (m: string) =
           <Choices wrap label="Country, where the list doesn't say" value={country} onChange={(v) => { setCountry(v); setSeen(null); }} options={[{ value: "IN", label: "India" }, { value: "US", label: "USA" }, { value: "SA", label: "Saudi Arabia" }]} />
         </div>
         <Tick on={agreed} onChange={setAgreed}>They agreed to hear from us, or already know us. Tick this only when it is true: in Saudi Arabia and most other countries nobody else may be written to.</Tick>
+        <Tick on={whatsapp} onChange={setWhatsapp}>They agreed to WhatsApp messages from us. Then a "WhatsApp" column is enough to bring someone, and only those numbers are written to on WhatsApp. Tick this only when it is true: Meta closes numbers that write to people who didn't ask.</Tick>
         {failed && <ErrorBox message={failed} />}
         {seen && (
           <div className="space-y-2 text-sm">
@@ -382,5 +389,21 @@ function Bring({ onClose, onDone }: { onClose: () => void; onDone: (m: string) =
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** Their agency as the web shows it: each value links to the page it was read on, and what no page showed says so. */
+function AgencyRows({ a }: { a: AgencyProfile }) {
+  const from = (v: React.ReactNode, link?: string | null) =>
+    link?.startsWith("http") ? <a className="text-primary [overflow-wrap:anywhere] hover:underline" href={link} target="_blank" rel="noreferrer">{v}</a> : v;
+  return (
+    <>
+      <Row k="Agency" v={a.name ? from(a.name, a.nameFrom) : "Name not known"} />
+      <Row k="Their role" v={a.roleWord ? from(a.roleWord, a.roleFrom) : "Not known"} />
+      <Row k="Size" v={a.size ? from(a.size, a.sizeFrom) : "Not known"} />
+      <Row k="Hires for" v={a.sectors.length ? from(a.sectors.join(", "), a.sectorsFrom) : "Not known"} />
+      <Row k="Website" v={a.website ? from(a.website, a.websiteFrom) : "Not known"} />
+      <Row k="Suits us" v={a.fit ?? (a.suits ? "Yes" : "No")} />
+    </>
   );
 }

@@ -4,17 +4,31 @@ import { adminApi, type PaymentSettingsView } from "./api/adminApi";
 import { Confirm, ErrorBox, fmtDate, fromNow, Loading, money, useLoad, useToast } from "./kit";
 import { Switch } from "@/components/ui/switch";
 
-/* TAKING PAYMENTS: two switches. Razorpay charges India's prices, Stripe the
-   rest. Off = no new purchases through it and no buy buttons for the plans it
+/* TAKING PAYMENTS: Razorpay has one switch for India's prices and one for the
+   US and Saudi Arabia, which need Razorpay's approval for international
+   payments first. Stripe can take those two instead. Off = no new purchases through it and no buy buttons for the plans it
    would charge. People already paying keep their plan; renewals, cancelling
    and refunds carry on either way. Test users can buy with them off, to try
    paying before it opens to everyone. */
 
-type Service = "razorpay" | "stripe";
+type Service = "razorpay" | "abroad" | "stripe";
 
 const SERVICE = {
-  razorpay: { name: "Razorpay", covers: "India's prices" },
-  stripe: { name: "Stripe", covers: "US and Saudi Arabia prices" },
+  razorpay: { name: "Razorpay", title: "India, by Razorpay", covers: "India's prices", key: "razorpayOn", setUp: "razorpaySetUp" },
+  abroad: {
+    name: "Razorpay",
+    title: "US and Saudi Arabia, by Razorpay",
+    covers: "US and Saudi Arabia prices, in dollars and riyals",
+    key: "razorpayAbroadOn",
+    setUp: "razorpaySetUp",
+  },
+  stripe: {
+    name: "Stripe",
+    title: "US and Saudi Arabia, by Stripe",
+    covers: "US and Saudi Arabia prices, where Razorpay doesn't take them",
+    key: "stripeOn",
+    setUp: "stripeSetUp",
+  },
 } as const;
 
 export function PaymentSwitches() {
@@ -29,8 +43,8 @@ export function PaymentSwitches() {
 
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2">
-        {(["razorpay", "stripe"] as Service[]).map((s) => (
+      <div className="grid gap-4 lg:grid-cols-3">
+        {(["razorpay", ...(data.razorpayAbroadOn === undefined ? [] : ["abroad"]), "stripe"] as Service[]).map((s) => (
           <SwitchCard key={s} service={s} view={data} onFlip={(on) => setAsking({ service: s, on })} />
         ))}
       </div>
@@ -73,9 +87,11 @@ export function PaymentSwitches() {
 
       {asking && (
         <Confirm
-          title={`${asking.on ? "Turn on" : "Turn off"} ${SERVICE[asking.service].name}?`}
+          title={`${asking.on ? "Turn on" : "Turn off"} payments for ${asking.service === "razorpay" ? "India" : "the US and Saudi Arabia"} through ${SERVICE[asking.service].name}?`}
           body={
-            asking.on
+            asking.on && asking.service === "abroad"
+              ? "Turn this on only after Razorpay has approved international payments for your account. New purchases for the US and Saudi Arabia then go through Razorpay in dollars and riyals, for every plan that has its Razorpay plans."
+              : asking.on
               ? `New purchases for ${SERVICE[asking.service].covers} go through ${SERVICE[asking.service].name}, and their buy buttons show.`
               : `Nobody can start a new purchase for ${SERVICE[asking.service].covers}, and their buy buttons are hidden. People already paying keep their plan.`
           }
@@ -83,10 +99,10 @@ export function PaymentSwitches() {
           danger={!asking.on}
           onConfirm={() =>
             adminApi
-              .setPaymentSettings(asking.service === "razorpay" ? { razorpayOn: asking.on } : { stripeOn: asking.on })
+              .setPaymentSettings({ [SERVICE[asking.service].key]: asking.on })
               .then((v) => {
                 setData(v);
-                toast.show(`${SERVICE[asking.service].name} is ${asking.on ? "on" : "off"}.`);
+                toast.show(`${SERVICE[asking.service].title}: ${asking.on ? "on" : "off"}.`);
               })
           }
           onClose={() => setAsking(null)}
@@ -97,9 +113,8 @@ export function PaymentSwitches() {
   );
 }
 
-/** Why a country's plans can't be bought, each reason once. Only where buy buttons would show (India now). */
+/** Why a country's plans can't be bought, each reason once. */
 function reasonsOf(c: PaymentSettingsView["countries"][number]) {
-  if (c.code !== "IN") return [];
   return [...new Set(c.plans.filter((p) => p.service === "NONE" && p.why).map((p) => p.why as string))];
 }
 
@@ -145,15 +160,15 @@ function RazorpayHealth({ r }: { r: NonNullable<PaymentSettingsView["razorpay"]>
 }
 
 function SwitchCard({ service, view, onFlip }: { service: Service; view: PaymentSettingsView; onFlip: (on: boolean) => void }) {
-  const on = service === "razorpay" ? view.razorpayOn : view.stripeOn;
-  const setUp = service === "razorpay" ? view.razorpaySetUp : view.stripeSetUp;
-  const { name, covers } = SERVICE[service];
+  const { name, title, covers, key, setUp: keys } = SERVICE[service];
+  const on = view[key] === true;
+  const setUp = view[keys];
   const id = `pay-switch-${service}`;
   return (
     <div className="px-card flex items-start justify-between gap-4 p-4 sm:p-5" data-pay-switch={service}>
       <div className="min-w-0">
         <label htmlFor={id} className="text-base font-semibold">
-          {name}
+          {title}
         </label>
         <p className="text-sm text-muted-foreground">{covers}</p>
         <p className="mt-2 text-sm">
@@ -162,12 +177,16 @@ function SwitchCard({ service, view, onFlip }: { service: Service; view: Payment
           ) : on ? (
             "On: new purchases go through it."
           ) : (
-            <span className="text-muted-foreground">Off: its buy buttons are hidden.{!setUp && ` The server has no ${name} keys yet.`}</span>
+            <span className="text-muted-foreground">
+              {service === "stripe" ? "Off: not used." : "Off: its buy buttons are hidden."}
+              {service === "abroad" && " Razorpay has to approve international payments for your account first."}
+              {!setUp && ` The server has no ${name} keys yet.`}
+            </span>
           )}
         </p>
         {service === "razorpay" && setUp && view.razorpay && <RazorpayHealth r={view.razorpay} />}
       </div>
-      <Switch id={id} checked={on} onCheckedChange={onFlip} aria-label={`${name} for ${covers}`} className="mt-0.5" />
+      <Switch id={id} checked={on} onCheckedChange={onFlip} aria-label={title} className="mt-0.5" />
     </div>
   );
 }

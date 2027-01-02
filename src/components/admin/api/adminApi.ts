@@ -157,8 +157,13 @@ export interface PlanView {
   deletable?: boolean;
   /** Lite, Agency Elite or Company: dropped by the pricing sheet. Optional: an older backend. */
   retired?: boolean;
-  /** "monthly", "yearly": Razorpay plans saved here that the server's keys don't know (made in test mode). */
+  /**
+   * Razorpay plans to make again: the server's keys don't know them (made in test mode), or they charge another
+   * amount than the price. "monthly" is India's, "US monthly" the US's.
+   */
   razorpayPlansGone?: string[];
+  /** People Razorpay still charges the price plus the 18% GST that was added until January 2027. */
+  payingOldGst?: number;
   /** Billed yearly ("2 months free"): the year's amount and its Stripe price. Optional: an older backend. */
   yearlyAmountCents?: number | null;
   yearlyStripePriceId?: string | null;
@@ -207,7 +212,7 @@ export interface RegionalPrice {
   stripePriceId: string | null;
   amountCents: number | null;
   currency: string | null;
-  /** India: the Razorpay plan ("plan_…") that charges this price monthly. Set = India pays through Razorpay. */
+  /** The Razorpay plan ("plan_…") that charges this price monthly, in this country's money. */
   razorpayPlanId?: string | null;
   /** Billed yearly in this country: the year's amount, and the Stripe price / Razorpay plan that charge it. */
   yearlyAmountCents?: number | null;
@@ -263,7 +268,7 @@ export interface SubscriptionRow {
   currency: string | null;
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
-  /** Set while they pay through Razorpay (India). */
+  /** Set while they pay through Razorpay. */
   razorpaySubscriptionId?: string | null;
   /** "Paid" in Razorpay's test mode: they have the plan, but no money was taken. */
   paidInTest?: boolean;
@@ -368,6 +373,8 @@ export interface Registration {
   live?: boolean;
   /** The part of the app they are on, when live. */
   liveOn?: string | null;
+  /** The one country the account hires for, chosen once; null until then. Older servers don't send it. */
+  hiringCountry?: string | null;
 }
 
 export interface SignIn {
@@ -626,7 +633,9 @@ export interface InterviewDetailView {
 export interface PaymentSettingsView {
   /** Razorpay charges India's prices. Off: no new purchases through it. */
   razorpayOn: boolean;
-  /** Stripe charges every other price. */
+  /** Razorpay charges US and Saudi prices in dollars and riyals (international payments). Missing on an older server. */
+  razorpayAbroadOn?: boolean;
+  /** Stripe can charge US and Saudi prices where Razorpay doesn't. */
   stripeOn: boolean;
   /** The server has Razorpay's keys; without them the switch does nothing. */
   razorpaySetUp: boolean;
@@ -869,6 +878,8 @@ export type NotificationSetting = {
   weekday: number;
   /** The profile reminder: how many days after signing up it goes on for (1 to 30). */
   stopAfterDays?: number | null;
+  /** The daily tips: by email every this many days (in the app every day). */
+  emailEveryDays?: number | null;
   audience: string[];
   /** A reminder's title and text in the admin's words; null for the platform's. */
   title?: string | null;
@@ -900,6 +911,16 @@ export type TrialEmailRow = {
   subject: string;
   sent: number;
   done: number;
+};
+
+/** One daily tip, with its subject for a made-up person and how many people it went to. */
+export type DailyTipRow = {
+  tip: string;
+  label: string;
+  subject: string;
+  /** A feature they haven't used yet (these come first), or something useful about one they use. */
+  feature: boolean;
+  shown: number;
 };
 
 /** The welcome (key WELCOME) and the reminders to complete the profile, as they are sent. */
@@ -1008,6 +1029,8 @@ export const adminApi = {
   trialEmails: () => request<TrialEmailRow[]>("/api/admin/trial-emails"),
   /** The email as it is sent: a whole HTML page. */
   trialEmailPreview: (step: string) => request<string>(`/api/admin/trial-emails/${encodeURIComponent(step)}/preview`),
+  dailyTips: () => request<DailyTipRow[]>("/api/admin/daily-tips"),
+  dailyTipPreview: (tip: string) => request<string>(`/api/admin/daily-tips/${encodeURIComponent(tip)}/preview`),
   welcomeEmails: () => request<WelcomeEmailsView>("/api/admin/welcome-emails"),
   welcomeEmailPreview: (key: string) => request<string>(`/api/admin/welcome-emails/${encodeURIComponent(key)}/preview`),
   /** Really sends it, to this one address. */
@@ -1035,10 +1058,16 @@ export const adminApi = {
     request<PlanView>(`/api/admin/plans/${key}/on-sale?active=${active}`, { method: "POST" }),
   /**
    * Makes India's monthly (and yearly, when it has a yearly price) Razorpay plans at the prices saved for India,
-   * where it has none yet, and saves their ids. Charges nobody.
+   * where it has none that charges exactly that, and saves their ids. Charges nobody.
    */
   makeRazorpayPlans: (key: string) =>
     request<PlanView>(`/api/admin/plans/${encodeURIComponent(key)}/razorpay-plans`, { method: "POST" }),
+  /** The same for the US in dollars and Saudi Arabia in riyals, at exactly the prices saved. Charges nobody. */
+  makeRazorpayPlansAbroad: (key: string) =>
+    request<PlanView>(`/api/admin/plans/${encodeURIComponent(key)}/razorpay-plans/abroad`, { method: "POST" }),
+  /** Makes the plan's monthly and yearly Stripe prices for the US and Saudi Arabia, where one is missing. Charges nobody. */
+  makeStripePrices: (key: string) =>
+    request<PlanView>(`/api/admin/plans/${encodeURIComponent(key)}/stripe-prices`, { method: "POST" }),
   /** Adds a plan (off sale). The server refuses a taken key or name, and a base that isn't a paid plan. */
   createPlan: (body: PlanCreate) => request<PlanView>("/api/admin/plans", { method: "POST", ...json(body) }),
   /**
@@ -1054,7 +1083,7 @@ export const adminApi = {
 
   // payments: switch Razorpay / Stripe on or off for new purchases
   paymentSettings: () => request<PaymentSettingsView>("/api/admin/payment-settings"),
-  setPaymentSettings: (change: { razorpayOn?: boolean; stripeOn?: boolean }) =>
+  setPaymentSettings: (change: { razorpayOn?: boolean; razorpayAbroadOn?: boolean; stripeOn?: boolean }) =>
     request<PaymentSettingsView>("/api/admin/payment-settings", { method: "PUT", ...json(change) }),
 
   // features: open, test users only, or closed - applies within ten seconds, no deploy

@@ -99,7 +99,7 @@ function WayCard({ w, busy, onState, onEdit, onCopy }: { w: Way; busy: boolean; 
   const s = w.strategy;
   const [example, setExample] = useState(false);
   const on = s.state === "RUNNING" || s.state === "WORKING";
-  const lines: [string, string | null | undefined][] = [["For", s.who], ["Begins with", s.opening], ["Offers", s.offer], ["Asks", s.ask], ["Form", s.form], ["Only for", s.needsPost ? "People who posted a position themselves" : null], ["Wrong if", s.wrongIf]];
+  const lines: [string, string | null | undefined][] = [["For", s.who], ["Begins with", s.opening], ["Offers", s.offer], ["Asks", s.ask], ["Form", s.form], ["Only for", s.needsPost ? "People who posted a position themselves" : null], ["Written for", s.forAgencies ? "People at small recruitment agencies" : null], ["Wrong if", s.wrongIf]];
   return (
     <Section
       title={s.name}
@@ -135,6 +135,7 @@ function EditStrategy({ s, onClose, onDone }: { s: Partial<Strategy>; onClose: (
   const [lever, setLever] = useState<Lever>(s.lever ?? "OPENING");
   const [searches, setSearches] = useState((s.searches ?? []).join("\n"));
   const [needsPost, setNeedsPost] = useState(!!s.needsPost);
+  const [forAgencies, setForAgencies] = useState(!!s.forAgencies);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const put = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
@@ -146,7 +147,7 @@ function EditStrategy({ s, onClose, onDone }: { s: Partial<Strategy>; onClose: (
           e.preventDefault();
           setBusy(true);
           setFailed(null);
-          const c: StrategyChange = { ...v, lever, needsPost, searches: searches.split("\n").map((x) => x.trim()).filter(Boolean) };
+          const c: StrategyChange = { ...v, lever, needsPost, forAgencies, searches: searches.split("\n").map((x) => x.trim()).filter(Boolean) };
           try {
             if (s.id) await adminSalesApi.changeStrategy(s.id, c);
             else await adminSalesApi.addStrategy(c);
@@ -168,6 +169,7 @@ function EditStrategy({ s, onClose, onDone }: { s: Partial<Strategy>; onClose: (
         <Field label="The question it ends with"><input required value={v.ask} onChange={put("ask")} className={inputCls} /></Field>
         <Field label="Length and tone"><input value={v.form} onChange={put("form")} className={inputCls} /></Field>
         <Tick on={needsPost} onChange={setNeedsPost}>It begins with a position they posted, so only people with such a post get it</Tick>
+        <Tick on={forAgencies} onChange={setForAgencies}>It is for people at small recruitment agencies, not for freelancers</Tick>
         <Field label="Google searches that find these people, one a line ({city} is filled in)"><textarea rows={3} value={searches} onChange={(e) => setSearches(e.target.value)} className={inputCls} /></Field>
         {failed && <ErrorBox message={failed} />}
         <div className="flex justify-end gap-2"><Btn onClick={onClose}>Cancel</Btn><Btn type="submit" tone="primary" busy={busy}>Save</Btn></div>
@@ -178,7 +180,7 @@ function EditStrategy({ s, onClose, onDone }: { s: Partial<Strategy>; onClose: (
 
 // ── prompts ────────────────────────────────────────────────────────────
 
-const CAN_TRY: PromptKey[] = ["FIRST_MAIL", "FOLLOW_UP", "LINKEDIN", "CARE"];
+const CAN_TRY: PromptKey[] = ["FIRST_MAIL", "AGENCY_FIRST", "FOLLOW_UP", "LINKEDIN", "CARE"];
 
 export function SalesPrompts() {
   const { data, error, reload, setData } = useLoad(() => adminSalesApi.prompts(), []);

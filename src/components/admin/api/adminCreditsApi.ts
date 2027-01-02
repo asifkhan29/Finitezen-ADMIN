@@ -9,8 +9,9 @@ import { apiClient } from "./apiClient";
    role work) is billed by the tokens it uses: tokensPerCredit weighted tokens
    (input once, output outputTokenWeight times) make a credit. Its "price" on
    the feature list is only the balance needed to start one. Top-ups are sold
-   in India only, at topUpPaisePerCredit with GST, as one-time Razorpay orders:
-   no Razorpay plan or price id is needed for them.
+   in India at topUpPaisePerCredit, in the US and Saudi Arabia at the
+   price on the pack, as one-time Razorpay orders: no Razorpay plan or price id
+   is needed for them.
 
    The server refuses a change that would sell anything at a loss unless
    allowLoss is sent; the page asks first. */
@@ -25,7 +26,7 @@ export type CreditSettings = {
   tokensPerCredit: number;
   /** How many times an output token counts against an input one. */
   outputTokenWeight: number;
-  /** What one top-up credit costs in India, in paise, GST included (200 = Rs 2). */
+  /** What one top-up credit costs in India, in paise (200 = Rs 2). */
   topUpPaisePerCredit: number;
   /** Send true to save a change the profit check refuses. Never stored. */
   allowLoss?: boolean;
@@ -54,14 +55,13 @@ export type PlanCredits = { planKey: string; monthlyCredits: number; includedMai
 
 export type PackPrice = { amountMinor: number; currency: string };
 
-/** What a pack sells for in India: credits x the top-up rate, GST included. */
+/** What a pack sells for in India: credits x the top-up rate. */
 export type PackIndiaPrice = {
   priceMinor: number;
   taxMinor: number;
   totalMinor: number;
   currency: string;
   shown: string;
-  taxNote: string | null;
 };
 
 export type CreditPack = {
@@ -71,12 +71,15 @@ export type CreditPack = {
   description: string | null;
   credits: number;
   validityDays: number;
-  /** Old per-country prices, kept for the record only: the price is worked out from the top-up rate. */
+  /** Sent when saving: the US and Saudi prices. An amount of 0 takes it off sale there. */
   prices?: Record<string, PackPrice>;
   active: boolean;
   sortOrder: number;
   /** From the server: the India price (null when it can't be worked out). */
   india?: PackIndiaPrice | null;
+  /** And in the US and Saudi Arabia, as typed on the pack (null: not on sale there). */
+  us?: PackIndiaPrice | null;
+  sa?: PackIndiaPrice | null;
   updatedAt?: string | null;
 };
 
@@ -102,7 +105,7 @@ export type CreditsOverview = {
   /** How AI work is billed, and what a credit of it costs us at worst. */
   ai?: { tokensPerCredit: number; outputTokenWeight: number; worstCostPerCreditUsd: number; about: string };
   /** The top-up rate and how top-ups are paid. */
-  topUps?: { paisePerCredit: number; gstPercent: number; about: string };
+  topUps?: { paisePerCredit: number; about: string };
 };
 
 export type LotView = {

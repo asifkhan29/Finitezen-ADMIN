@@ -9,6 +9,7 @@ import {
   type NotificationRow,
   type NotificationSetting,
   type TrialEmailRow,
+  type DailyTipRow,
 } from "@/components/admin/api/adminApi";
 import {
   Btn,
@@ -257,6 +258,21 @@ function Row({ row, audiences, onSaved }: { row: NotificationRow; audiences: str
               days. More than 7 can make people press "Report spam", and then our other emails suffer too.
             </label>
           )}
+          {row.type === "DAILY_TIP" && (
+            <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              Email every
+              <input
+                type="number"
+                min={1}
+                max={7}
+                value={s.emailEveryDays ?? 2}
+                onChange={(e) => set({ emailEveryDays: Math.max(1, Math.min(7, Number(e.target.value) || 1)) })}
+                className={`${inputCls} !w-20`}
+                aria-label="Days between two tip emails"
+              />
+              days. In the app it goes every day. No tip email on a day the profile reminder or a free trial email goes.
+            </label>
+          )}
         </div>
       )}
 
@@ -327,6 +343,11 @@ function summary(row: NotificationRow, s: NotificationSetting, audiences: string
       ? "to everyone"
       : `to ${s.audience.map((a) => AUDIENCE_LABEL[a] || a).join(", ")}`;
   if (row.type === "WELCOME") return `${how}, ${who}, once, straight after signing up.`;
+  if (row.type === "DAILY_TIP") {
+    const every = `every ${s.emailEveryDays ?? 2} days`;
+    const how2 = s.inApp && s.email ? `In the app every day and by email ${every}` : s.inApp ? "In the app every day" : `By email ${every}`;
+    return `${how2}, ${who}, from ${hourLabel(s.hour)} in each person's own time.`;
+  }
   const until = row.type === "PROFILE_REMINDER" ? `, until the profile is complete (${s.stopAfterDays ?? 7} days at most)${s.frequency === "WEEKLY" ? "" : ", the first about 3 hours after signing up"}` : "";
   const when = row.scheduled
     ? `${s.frequency === "WEEKLY" ? `every ${WEEKDAYS[(s.weekday || 1) - 1]}` : "every day"} at ${hourLabel(s.hour)}${until}`
@@ -394,6 +415,66 @@ function TrialEmailPreview({ row, onClose }: { row: TrialEmailRow; onClose: () =
         <ErrorBox message={error ?? "Couldn't load it."} onRetry={reload} />
       ) : (
         // No scripts, no links out of the frame: it is only looked at.
+        <iframe title={row.subject} srcDoc={data} sandbox="" className="h-[60vh] w-full rounded-xl border bg-white" />
+      )}
+    </Dialog>
+  );
+}
+
+/**
+ * The daily tips: each one, how many people it went to, and how it reads. Who
+ * gets which is worked out for each person: a feature of their plan they
+ * haven't used comes first.
+ */
+function DailyTips({ on }: { on: boolean }) {
+  const { data, error, loading, reload } = useLoad(() => adminApi.dailyTips(), []);
+  const [open, setOpen] = useState<DailyTipRow | null>(null);
+  return (
+    <Section
+      title="Daily tips"
+      sub={
+        on
+          ? "On. One a day for each person, written for them: a feature of their plan they haven't used first, then something useful about what they use."
+          : "Off. Read each one here first, then turn on \"Daily tips\" under Staying in touch."
+      }
+    >
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <div className="p-4">
+          <ErrorBox message={error} onRetry={reload} />
+        </div>
+      ) : (
+        <ul className="divide-y" data-daily-tips>
+          {(data ?? []).map((r) => (
+            <li key={r.tip} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="font-semibold">{r.subject}</p>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">
+                  {r.feature ? `${r.label}: for people who haven't used it yet` : r.label}
+                </p>
+              </div>
+              <p className="text-[13px] text-muted-foreground">{r.shown === 0 ? "Not sent yet" : `Sent to ${num(r.shown)}`}</p>
+              <Btn onClick={() => setOpen(r)}>Read it</Btn>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && <DailyTipPreview row={open} onClose={() => setOpen(null)} />}
+    </Section>
+  );
+}
+
+function DailyTipPreview({ row, onClose }: { row: DailyTipRow; onClose: () => void }) {
+  const { data, error, loading, reload } = useLoad(() => adminApi.dailyTipPreview(row.tip), [row.tip]);
+  return (
+    <Dialog title={row.subject} onClose={onClose} wide>
+      <p className="mb-3 text-[13px] text-muted-foreground">As the email reads, for a made-up person. The app shows the same words.</p>
+      {loading ? (
+        <Loading />
+      ) : error || typeof data !== "string" ? (
+        <ErrorBox message={error ?? "Couldn't load it."} onRetry={reload} />
+      ) : (
         <iframe title={row.subject} srcDoc={data} sandbox="" className="h-[60vh] w-full rounded-xl border bg-white" />
       )}
     </Dialog>
@@ -772,6 +853,9 @@ function Automatic({ types, audiences, onToast }: { types: NotificationRow[]; au
       )}
       {rows.some((r) => r.type === "TRIAL_JOURNEY") && (
         <TrialEmails on={rows.some((r) => r.type === "TRIAL_JOURNEY" && r.setting.email)} />
+      )}
+      {rows.some((r) => r.type === "DAILY_TIP") && (
+        <DailyTips on={rows.some((r) => r.type === "DAILY_TIP" && (r.setting.inApp || r.setting.email))} />
       )}
     </>
   );

@@ -17,6 +17,8 @@ export interface PaymentTxnDto {
   test?: boolean;
   /** What went back to them, in the same currency. */
   refunded?: number;
+  /** Who a payment from abroad was billed to, as they gave it. Null for India's own, and from older servers. */
+  billTo?: { kind?: string | null; name: string; address: string; city: string; state?: string | null; postalCode?: string | null; country: string; taxId?: string | null } | null;
   /** Something a person has to do about it, in a sentence; null when nothing. */
   todo?: string | null;
 }

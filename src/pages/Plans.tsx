@@ -29,17 +29,18 @@ import { PlanLimits, type TypedLimits } from "./PlanLimits";
  * or Razorpay plan.
  */
 const COUNTRIES: { code: string; label: string; currency: string }[] = [
+  { code: "US", label: "United States", currency: "usd" },
   { code: "IN", label: "India", currency: "inr" },
   { code: "SA", label: "Saudi Arabia", currency: "sar" },
 ];
 const SUGGESTED: Record<string, Record<string, string>> = {
-  // India: the pricing sheet's ₹1,499 / ₹3,499 / ₹6,999 before GST (back on
-  // 19 December 2026). US and Saudi: the 15 December prices (docs/pricing-india-report.md).
+  // India: the pricing sheet's ₹1,499 / ₹3,499 / ₹6,999 (back on
+  // 19 December 2026). US and Saudi: the January 2027 sheets (UsaAndKsaPrices202701).
   // A plan on sale at an old amount keeps it until its new Stripe price /
   // Razorpay plan is saved here.
-  FREELANCER_PRO: { US: "59", IN: "1499", SA: "199" }, // Starter
-  FREELANCER_ELITE: { US: "119", IN: "3499", SA: "419" }, // Growth
-  AGENCY_PRO: { US: "239", IN: "6999", SA: "849" }, // Agency
+  FREELANCER_PRO: { US: "49", IN: "1499", SA: "189" }, // Starter
+  FREELANCER_ELITE: { US: "99", IN: "3499", SA: "399" }, // Growth
+  AGENCY_PRO: { US: "199", IN: "6999", SA: "799" }, // Agency
 };
 /** Billed yearly: ten months' price for twelve. */
 const SUGGESTED_YEARLY: Record<string, Record<string, string>> = Object.fromEntries(
@@ -91,6 +92,8 @@ function PlansOnSale() {
   const [adding, setAdding] = useState(false);
   const [deleteFor, setDeleteFor] = useState<PlanView | null>(null);
   const [razorpayFor, setRazorpayFor] = useState<PlanView | null>(null);
+  const [abroadFor, setAbroadFor] = useState<PlanView | null>(null);
+  const [stripeFor, setStripeFor] = useState<PlanView | null>(null);
   const toast = useToast();
 
   const replace = (p: PlanView) => setData((all) => (all || []).map((x) => (x.planKey === p.planKey ? p : x)));
@@ -133,6 +136,8 @@ function PlansOnSale() {
               onSale={() => setSaleFor(plan)}
               onDelete={() => setDeleteFor(plan)}
               onRazorpay={() => setRazorpayFor(plan)}
+              onRazorpayAbroad={() => setAbroadFor(plan)}
+              onStripe={() => setStripeFor(plan)}
             />
           ) : (
             !error && <div className="px-card"><Empty>No plans yet. Add one to start.</Empty></div>
@@ -184,6 +189,42 @@ function PlansOnSale() {
             // A failed second plan still saved the first one: show what is saved now.
             reload();
             setRazorpayFor(null);
+          }}
+        />
+      )}
+      {abroadFor && (
+        <Confirm
+          title={`Make US and Saudi Razorpay plans for ${abroadFor.name || PLAN_LABEL[abroadFor.planKey]}?`}
+          body={<AbroadPlansBody p={abroadFor} />}
+          confirmLabel="Make plans"
+          onConfirm={() =>
+            adminApi.makeRazorpayPlansAbroad(abroadFor.planKey).then((p) => {
+              replace(p);
+              toast.show(`${p.name || PLAN_LABEL[p.planKey]} has its dollar and riyal plans in Razorpay.`);
+            })
+          }
+          onClose={() => {
+            // A failed one still saved those before it: show what is saved now.
+            reload();
+            setAbroadFor(null);
+          }}
+        />
+      )}
+      {stripeFor && (
+        <Confirm
+          title={`Make Stripe prices for ${stripeFor.name || PLAN_LABEL[stripeFor.planKey]}?`}
+          body={<StripePricesBody p={stripeFor} />}
+          confirmLabel="Make prices"
+          onConfirm={() =>
+            adminApi.makeStripePrices(stripeFor.planKey).then((p) => {
+              replace(p);
+              toast.show(`${p.name || PLAN_LABEL[p.planKey]} has its Stripe prices.`);
+            })
+          }
+          onClose={() => {
+            // A failed one still saved those before it: show what is saved now.
+            reload();
+            setStripeFor(null);
           }}
         />
       )}
@@ -403,7 +444,7 @@ function AddPlan({ taken, onClose, onAdded }: { taken: string[]; onClose: () => 
 function razorpayPlansMissing(p: PlanView): { monthly: boolean; yearly: boolean } {
   const r = p.regionalPrices?.IN;
   if (p.planKey === "FREE" || !r || !r.amountCents || (r.currency || "").toLowerCase() !== "inr") return { monthly: false, yearly: false };
-  // One saved here that the server's keys don't know (made in test mode) is as good as none.
+  // One saved here that the server's keys don't know, or that charges another amount, is as good as none.
   const gone = p.razorpayPlansGone || [];
   return {
     monthly: !r.razorpayPlanId || gone.includes("monthly"),
@@ -411,27 +452,88 @@ function razorpayPlansMissing(p: PlanView): { monthly: boolean; yearly: boolean 
   };
 }
 
-/** India's prices are before 18% GST; a Razorpay plan charges the price with GST (IndiaGst on the server). */
-const INDIA_GST = 18;
-function withGst(paise: number): number {
-  return Math.round((paise * (100 + INDIA_GST)) / 100);
-}
-
 function RazorpayPlansBody({ p }: { p: PlanView }) {
   const r = p.regionalPrices?.IN;
   const need = razorpayPlansMissing(p);
   const parts = [
-    need.monthly && r?.amountCents
-      ? `a monthly plan at ${money(withGst(r.amountCents), "inr")} (${money(r.amountCents, "inr")} + ${INDIA_GST}% GST)`
-      : null,
-    need.yearly && r?.yearlyAmountCents
-      ? `a yearly plan at ${money(withGst(r.yearlyAmountCents), "inr")} (${money(r.yearlyAmountCents, "inr")} + ${INDIA_GST}% GST)`
-      : null,
+    need.monthly && r?.amountCents ? `a monthly plan at ${money(r.amountCents, "inr")}` : null,
+    need.yearly && r?.yearlyAmountCents ? `a yearly plan at ${money(r.yearlyAmountCents, "inr")}` : null,
   ].filter(Boolean);
   return (
     <div className="space-y-2">
       <p>This makes {parts.join(" and ")} in your Razorpay account, then saves them on India's price here.</p>
       <p>Nobody is charged. Razorpay can't change or delete a plan later, so check India's price is right first.</p>
+    </div>
+  );
+}
+
+/** US and Saudi prices that still need a Razorpay plan, charged exactly as shown. */
+function abroadPlansMissing(p: PlanView): { where: string; amountCents: number; currency: string; per: "month" | "year" }[] {
+  if (p.planKey === "FREE") return [];
+  const gone = p.razorpayPlansGone || [];
+  return (["US", "SA"] as const).flatMap((code) => {
+    const r = p.regionalPrices?.[code];
+    if (!r || !r.amountCents) return [];
+    const where = COUNTRIES.find((c) => c.code === code)?.label || code;
+    const currency = r.currency || "usd";
+    return [
+      ...(r.razorpayPlanId && !gone.includes(`${code} monthly`) ? [] : [{ where, amountCents: r.amountCents, currency, per: "month" as const }]),
+      ...(r.yearlyAmountCents && (!r.yearlyRazorpayPlanId || gone.includes(`${code} yearly`))
+        ? [{ where, amountCents: r.yearlyAmountCents, currency, per: "year" as const }]
+        : []),
+    ];
+  });
+}
+
+function AbroadPlansBody({ p }: { p: PlanView }) {
+  return (
+    <div className="space-y-2">
+      <p>This makes these plans in your Razorpay account and saves them here:</p>
+      <ul className="list-disc space-y-1 pl-5">
+        {abroadPlansMissing(p).map((m) => (
+          <li key={m.where + m.per}>
+            {m.where}: {money(m.amountCents, m.currency)} a {m.per}
+          </li>
+        ))}
+      </ul>
+      <p>
+        Nobody is charged. Razorpay refuses them until it has approved international payments for your account. It
+        can&apos;t change or delete a plan later, so check the prices first.
+      </p>
+    </div>
+  );
+}
+
+/** The countries Stripe can charge, and the prices there that have no Stripe price yet. */
+function stripePricesMissing(p: PlanView): { where: string; amountCents: number; currency: string; per: "month" | "year" }[] {
+  if (p.planKey === "FREE") return [];
+  return (["US", "SA"] as const).flatMap((code) => {
+    const r = p.regionalPrices?.[code];
+    if (!r || !r.amountCents) return [];
+    const where = COUNTRIES.find((c) => c.code === code)?.label || code;
+    const currency = r.currency || "usd";
+    return [
+      ...(r.stripePriceId ? [] : [{ where, amountCents: r.amountCents, currency, per: "month" as const }]),
+      ...(r.yearlyAmountCents && !r.yearlyStripePriceId ? [{ where, amountCents: r.yearlyAmountCents, currency, per: "year" as const }] : []),
+    ];
+  });
+}
+
+function StripePricesBody({ p }: { p: PlanView }) {
+  if (stripePricesMissing(p).length === 0) {
+    return <p>This checks the prices saved here against Stripe, and makes new ones for any that don&apos;t work with the keys on the server. Nobody is charged.</p>;
+  }
+  return (
+    <div className="space-y-2">
+      <p>This makes these prices in your Stripe account and saves them here:</p>
+      <ul className="list-disc space-y-1 pl-5">
+        {stripePricesMissing(p).map((m) => (
+          <li key={m.where + m.per}>
+            {m.where}: {money(m.amountCents, m.currency)} a {m.per}
+          </li>
+        ))}
+      </ul>
+      <p>Nobody is charged. With Stripe&apos;s test keys on the server only test users can buy; after the live keys go in, press this again.</p>
     </div>
   );
 }
@@ -463,12 +565,16 @@ function PlanSheet({
   onSale,
   onDelete,
   onRazorpay,
+  onRazorpayAbroad,
+  onStripe,
 }: {
   p: PlanView;
   onEdit: () => void;
   onSale: () => void;
   onDelete: () => void;
   onRazorpay: () => void;
+  onRazorpayAbroad: () => void;
+  onStripe: () => void;
 }) {
   const missing = razorpayPlansMissing(p);
   const free = p.planKey === "FREE";
@@ -476,6 +582,8 @@ function PlanSheet({
   const inRow = p.regionalPrices?.IN;
   const countries = Object.entries(p.regionalPrices || {});
   const indiaOnly = !free && (p.currency || "").toLowerCase() === "inr" && countries.every(([code]) => code === "IN");
+  // The price on top: the United States' own, else the main one.
+  const top = p.regionalPrices?.US?.amountCents ? p.regionalPrices.US : p;
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" data-plan={p.planKey}>
       <section className="px-card p-4 sm:p-6">
@@ -501,12 +609,12 @@ function PlanSheet({
         )}
 
         <p className="mt-4 text-4xl font-semibold tracking-[-0.04em] tabular-nums">
-          {free ? "Free" : p.amountCents ? money(p.amountCents, p.currency) : "No price"}
-          {!free && p.amountCents ? <span className="text-base font-normal tracking-normal text-muted-foreground"> a month{indiaOnly ? " + GST" : ""}</span> : null}
+          {free ? "Free" : top.amountCents ? money(top.amountCents, top.currency) : "No price"}
+          {!free && top.amountCents ? <span className="text-base font-normal tracking-normal text-muted-foreground"> a month</span> : null}
         </p>
-        {!free && p.yearlyAmountCents ? (
+        {!free && top.yearlyAmountCents ? (
           <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-            or {money(p.yearlyAmountCents, p.currency)} a year{indiaOnly ? " + GST" : p.yearlyStripePriceId ? "" : ", with no Stripe price yet"}
+            or {money(top.yearlyAmountCents, top.currency)} a year
           </p>
         ) : null}
         {indiaOnly && <p className="mt-1 text-sm text-muted-foreground">Sold in India only{inRow?.razorpayPlanId ? ", through Razorpay" : ""}.</p>}
@@ -519,7 +627,6 @@ function PlanSheet({
                 <span className="font-medium">{COUNTRIES.find((c) => c.code === code)?.label || code}</span>
                 <span className="tabular-nums">
                   {money(r.amountCents, r.currency)} a month{r.yearlyAmountCents ? `, ${money(r.yearlyAmountCents, r.currency)} a year` : ""}
-                  {code === "IN" ? " + GST" : ""}
                 </span>
                 {!r.stripePriceId && !r.razorpayPlanId && <span className="w-full text-xs text-muted-foreground">Not on sale there yet.</span>}
                 {r.razorpayPlanId && <span className="w-full text-xs text-muted-foreground">Paid through Razorpay.</span>}
@@ -539,14 +646,43 @@ function PlanSheet({
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-note px-4 py-3 text-sm" data-razorpay-missing>
             <span className="min-w-0 flex-1 basis-48">
               India can&apos;t pay yet: it needs its Razorpay {missing.monthly && missing.yearly ? "plans" : missing.monthly ? "monthly plan" : "yearly plan"}.
-              {!!p.razorpayPlansGone?.length && " The one saved here was made in test mode, and the live keys don't know it."}
+              {!!p.razorpayPlansGone?.some((g) => g === "monthly" || g === "yearly") && " The one saved here was made in test mode, or charges another amount than this price."}
             </span>
             <Btn onClick={onRazorpay}>Make Razorpay plans</Btn>
           </div>
-        ) : isStuck(p) ? (
+        ) : isStuck(p) && abroadPlansMissing(p).length === 0 ? (
           <p className="mt-4 px-note px-4 py-3 text-sm">
             It&apos;s on the website, but nobody can buy it yet. Who can pay, under Money, says why.
           </p>
+        ) : null}
+
+        {!!p.payingOldGst && (
+          <p className="mt-3 px-note px-4 py-3 text-sm" data-old-gst>
+            {p.payingOldGst === 1 ? "1 person is" : `${num(p.payingOldGst)} people are`} still charged the old amount with GST. Razorpay
+            goes on charging it until they cancel, so ask them to cancel and buy again. Money, Payments lists who paid it and exactly
+            how much to give back; their plan stays as it is.
+          </p>
+        )}
+
+        {!p.retired && abroadPlansMissing(p).length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-note px-4 py-3 text-sm" data-razorpay-abroad-missing>
+            <span className="min-w-0 flex-1 basis-48">
+              {[...new Set(abroadPlansMissing(p).map((m) => m.where))].join(" and ")} can&apos;t pay yet: the dollar and riyal plans
+              aren&apos;t made in Razorpay.
+            </span>
+            <Btn onClick={onRazorpayAbroad}>Make US and Saudi plans</Btn>
+          </div>
+        )}
+
+        {!free && !p.retired && (p.regionalPrices?.US?.amountCents || p.regionalPrices?.SA?.amountCents) ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-1 text-sm text-muted-foreground" data-stripe-prices>
+            <span className="min-w-0 flex-1 basis-48">
+              {stripePricesMissing(p).length > 0
+                ? "Stripe can take US and Saudi payments instead of Razorpay. Its prices aren't made, and aren't needed now."
+                : "US and Saudi Arabia have Stripe prices too, used only where Razorpay doesn't take the payment. Make them again after changing Stripe's keys."}
+            </span>
+            <Btn onClick={onStripe}>Make Stripe prices</Btn>
+          </div>
         ) : null}
 
         <div className="mt-5 flex flex-wrap gap-2">
@@ -726,7 +862,8 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
             onChange={setPart}
             options={[
               { value: "words", label: "Name and text" },
-              { value: "main", label: "Main price" },
+              // With a US price of its own nobody is charged the main price, so it isn't asked.
+              ...(plan.regionalPrices?.US?.amountCents ? [] : [{ value: "main", label: "Main price" }]),
               ...COUNTRIES.map((c) => ({ value: c.code, label: `Price in ${c.label}` })),
             ]}
           />
@@ -778,12 +915,9 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
           COUNTRIES.filter((c) => c.code === part).map((c) => (
             <div key={c.code} className="space-y-4">
               <Explain title="How country prices work">
-                People who signed up in {c.label} see and pay this price. Everyone else, and anyone already paying in
-                another currency, pays the main price. It needs its own monthly Stripe price in that currency
-                {c.code === "IN"
-                  ? ", or a Razorpay plan (UPI AutoPay, cards, netbanking), which is used first when the server has Razorpay keys"
-                  : ""}
-                . Leave it empty to use the main price there.
+                Accounts that hire in {c.label} see and pay this price, in {c.currency.toUpperCase()}. It needs a Razorpay plan
+                that charges exactly this amount, with no tax added. Save the price, then
+                press the button on the plan to make it.
               </Explain>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Price per month" hint={SUGGESTED[plan.planKey] ? `Suggested ${SUGGESTED[plan.planKey][c.code]} ${c.currency.toUpperCase()}.${COUNTRY_NOTE[plan.planKey]?.[c.code] ? ` ${COUNTRY_NOTE[plan.planKey][c.code]}` : ""}` : undefined}>
@@ -797,18 +931,28 @@ function EditPlan({ plan, onClose, onSaved }: { plan: PlanView; onClose: () => v
                 </Field>
                 {c.code === "IN" && (
                   <>
-                    <Field label="Razorpay plan id" hint={`From Razorpay, Subscriptions, Plans: monthly, INR, at the price + ${INDIA_GST}% GST${regional.IN?.price ? ` (₹${(withGst(Math.round(parseFloat(regional.IN.price) * 100) || 0) / 100).toFixed(2)})` : ""}.`}>
+                    <Field label="Razorpay plan id" hint="From Razorpay, Subscriptions, Plans: monthly, INR, at exactly this price.">
                       <input className={`${inputCls} font-mono`} value={regional[c.code].razorpayPlanId} onChange={setCountry(c.code, "razorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay plan for ${c.label}`} />
                     </Field>
-                    <Field label="Razorpay yearly plan id" hint={`Razorpay, Subscriptions, Plans: yearly, INR, the year's price + ${INDIA_GST}% GST${regional.IN?.yearlyPrice ? ` (₹${(withGst(Math.round(parseFloat(regional.IN.yearlyPrice) * 100) || 0) / 100).toFixed(2)})` : ""}.`}>
+                    <Field label="Razorpay yearly plan id" hint="Razorpay, Subscriptions, Plans: yearly, INR, at exactly the year's price.">
                       <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyRazorpayPlanId} onChange={setCountry(c.code, "yearlyRazorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay yearly plan for ${c.label}`} />
                     </Field>
                   </>
                 )}
-                <Field label="Stripe price id" hint={c.code === "IN" ? "Optional when a Razorpay plan is set." : "Monthly, in that currency."}>
+                {c.code !== "IN" && (
+                  <>
+                    <Field label="Razorpay plan id" hint={`From Razorpay, Subscriptions, Plans: monthly, ${c.currency.toUpperCase()}, at exactly this price.`}>
+                      <input className={`${inputCls} font-mono`} value={regional[c.code].razorpayPlanId} onChange={setCountry(c.code, "razorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay plan for ${c.label}`} />
+                    </Field>
+                    <Field label="Razorpay yearly plan id" hint={`Razorpay, Subscriptions, Plans: yearly, ${c.currency.toUpperCase()}, at exactly the year's price.`}>
+                      <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyRazorpayPlanId} onChange={setCountry(c.code, "yearlyRazorpayPlanId")} placeholder="plan_…" aria-label={`Razorpay yearly plan for ${c.label}`} />
+                    </Field>
+                  </>
+                )}
+                <Field label="Stripe price id" hint="Optional when a Razorpay plan is set.">
                   <input className={`${inputCls} font-mono`} value={regional[c.code].stripePriceId} onChange={setCountry(c.code, "stripePriceId")} placeholder="price_…" aria-label={`Stripe price for ${c.label}`} />
                 </Field>
-                <Field label="Stripe yearly price id" hint={c.code === "IN" ? "Optional when a yearly Razorpay plan is set." : "Yearly, in that currency."}>
+                <Field label="Stripe yearly price id" hint="Optional when a yearly Razorpay plan is set.">
                   <input className={`${inputCls} font-mono`} value={regional[c.code].yearlyStripePriceId} onChange={setCountry(c.code, "yearlyStripePriceId")} placeholder="price_…" aria-label={`Stripe yearly price for ${c.label}`} />
                 </Field>
               </div>

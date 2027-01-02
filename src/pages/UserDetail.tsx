@@ -2,7 +2,7 @@ import { cameName, changeName, standsName } from "@/components/admin/plainNames"
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Ban, CalendarClock, ChevronLeft, FlaskConical, Gift, RotateCcw, ShieldCheck, Trash2, Undo2, XCircle } from "lucide-react";
-import { CountryPill, Fact, initials, Pill, Section } from "@/components/admin/primitives";
+import { COUNTRY_NAME, CountryPill, Fact, initials, Pill, Section } from "@/components/admin/primitives";
 import { adminApi, AccountOverview, DeletionPreview, GRANTABLE, LastPayment, Metric, PLAN_LABEL, planCodeOf, RETIRED, SubscriptionRow } from "@/components/admin/api/adminApi";
 import { adminHrApi, HrDetailResponse } from "@/components/admin/api/adminHrService";
 import { UserCredits } from "@/components/admin/UserCredits";
@@ -72,6 +72,13 @@ export function UserDetail() {
               <PlanPill planKey={sub?.planKey || a.planKey} name={sub?.planName || a.planName} />
               <StatusDot ok={!suspended} label={suspended ? "Suspended" : "Active"} />
               <CountryPill c={a.country} />
+              {a.hiringCountry !== undefined && (
+                <Pill tone={a.hiringCountry ? "info" : "muted"}>
+                  {a.hiringCountry
+                    ? `Hires in ${COUNTRY_NAME[a.hiringCountry as keyof typeof COUNTRY_NAME] || a.hiringCountry}`
+                    : "Hiring country not chosen"}
+                </Pill>
+              )}
               <span className="px-hero__soft text-xs">{a.signedUpWith === "GOOGLE" ? "Signed up with Google" : "Signed up with email code"}</span>
               {!a.emailVerified && <Pill tone="warn">Didn't finish signing up</Pill>}
             </div>

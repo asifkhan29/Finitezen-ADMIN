@@ -135,7 +135,21 @@ function Payments() {
             { label: "What for", cell: (p) => <PlanPill planKey={p.role} /> },
             { label: "Through", cell: (p) => serviceName(p.service) },
             { label: "Status", cell: (p) => (p.test ? <Pill tone="warn">Test</Pill> : <Pill tone={paid(p) ? "ok" : "bad"}>{p.status ? standsName(p.status) : "Unknown"}</Pill>) },
-            { label: "Country", cell: (p) => <CountryPill c={p.country} /> },
+            {
+              label: "Country",
+              cell: (p) => (
+                <>
+                  <CountryPill c={p.country} />
+                  {p.billTo && (
+                    <span className="mt-1 block max-w-[14rem] break-words text-xs text-muted-foreground" data-bill-to>
+                      {[p.billTo.name, p.billTo.city, p.billTo.state].filter(Boolean).join(", ")}
+                      {p.billTo.kind === "INDIVIDUAL" && <span className="block">An individual</span>}
+                      {p.billTo.taxId && <span className="block">Tax number {p.billTo.taxId}</span>}
+                    </span>
+                  )}
+                </>
+              ),
+            },
             { label: "When", cell: (p) => (p.ts ? fmtDate(p.ts) : "Unknown") },
             {
               label: "Receipt",
@@ -159,7 +173,7 @@ function Payments() {
 const amountOf = (p: PaymentTxnDto) => money(Math.round(p.amount * 100), p.currency || "usd");
 const serviceName = (s?: string | null) => (s === "RAZORPAY" ? "Razorpay" : s === "STRIPE" ? "Stripe" : s ? words(s) : "—");
 
-/** What one service has taken, in its own money: Razorpay's rupees, Stripe's dollars. */
+/** What one service has taken in one currency: Razorpay's rupees, its dollars, its riyals, Stripe's dollars. */
 function Taken({ t }: { t: MoneyTaken }) {
   return (
     <div className="px-card p-4 sm:p-5" data-taken={t.service}>

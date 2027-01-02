@@ -67,13 +67,13 @@ export function SalesMails({ onChange }: { onChange: () => void }) {
                   lead: true,
                   cell: ({ mail: m }) => (
                     <span className="block max-w-xl">
-                      <button type="button" onClick={() => setOpen(m.id)} className="text-left font-semibold hover:underline">{m.subject || (m.channel === "LINKEDIN" ? "LinkedIn message" : "(no subject)")}</button>
+                      <button type="button" onClick={() => setOpen(m.id)} className="text-left font-semibold hover:underline">{m.subject || (m.channel === "LINKEDIN" ? "LinkedIn message" : m.channel === "WHATSAPP" ? "WhatsApp message" : "(no subject)")}</button>
                       <span className="line-clamp-2 text-xs text-muted-foreground">{m.body?.replace(/\s+/g, " ")}</span>
                     </span>
                   ),
                 },
                 { label: "To", cell: (r) => <span className="block min-w-44 [overflow-wrap:anywhere]">{r.name || r.mail.to}<span className="block text-xs text-muted-foreground">{r.name && r.mail.to}</span></span> },
-                { label: "Kind", cell: (r) => <>{MAIL_KIND[r.mail.kind]}<span className="block text-xs text-muted-foreground">{r.strategy}</span></> },
+                { label: "Kind", cell: (r) => <>{r.mail.channel === "WHATSAPP" && r.mail.kind === "FIRST" ? "First message" : MAIL_KIND[r.mail.kind]}<span className="block text-xs text-muted-foreground">{r.strategy}</span></> },
                 { label: "State", cell: ({ mail: m }) => (m.state === "WAITING" && m.problems?.length ? <><Pill tone="muted">Held back</Pill><span className="mt-1 block text-xs text-muted-foreground">didn't pass the checks</span></> : <Pill tone={MAIL_STATE[m.state].tone}>{MAIL_STATE[m.state].label}</Pill>) },
                 { label: "When", cell: ({ mail: m }) => <span className="whitespace-nowrap">{fmtDate(m.sentAt ?? m.createdAt)}</span> },
               ]}
@@ -103,7 +103,9 @@ export function SalesMails({ onChange }: { onChange: () => void }) {
 
 function MailDialog({ r, onClose, onDone, onPerson }: { r: MailRow; onClose: () => void; onDone: (m: string, stay?: boolean) => void; onPerson: () => void }) {
   const m = r.mail;
-  const canChange = m.state === "WAITING" || m.state === "QUEUED";
+  const canStop = m.state === "WAITING" || m.state === "QUEUED";
+  // The first WhatsApp message goes out in the words Meta approved: it can be sent or stopped, not changed.
+  const canChange = canStop && !(m.channel === "WHATSAPP" && m.kind === "FIRST");
   const canSubject = m.channel === "EMAIL" && (m.kind === "FIRST" || m.kind === "OWN");
   const [subject, setSubject] = useState(m.subject ?? "");
   const [body, setBody] = useState(m.body ?? "");
@@ -135,7 +137,7 @@ function MailDialog({ r, onClose, onDone, onPerson }: { r: MailRow; onClose: () 
   };
   const save = async () => { if (dirty) take(await adminSalesApi.changeMail(m.id, subject, body)); };
   return (
-    <Dialog wide title={`${MAIL_KIND[m.kind]} to ${r.name || m.to || "someone"}`} onClose={onClose}>
+    <Dialog wide title={`${m.channel === "WHATSAPP" ? "WhatsApp message" : MAIL_KIND[m.kind]} to ${r.name || m.to || "someone"}`} onClose={onClose}>
       <div className="space-y-4 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           {m.state === "WAITING" && m.problems?.length ? <Pill tone="muted">Held back</Pill> : <Pill tone={MAIL_STATE[m.state].tone}>{MAIL_STATE[m.state].label}</Pill>}
@@ -155,12 +157,12 @@ function MailDialog({ r, onClose, onDone, onPerson }: { r: MailRow; onClose: () 
             {canSubject && <Field label="Subject"><input value={subject} onChange={(e) => setSubject(e.target.value)} className={inputCls} /></Field>}
             <Field label="Text"><textarea rows={9} value={body} onChange={(e) => setBody(e.target.value)} className={inputCls} /></Field>
           </>
-        ) : (
+        ) : m.subject ? (
           <p className="font-semibold">{m.subject}</p>
-        )}
+        ) : canStop && <p className="text-muted-foreground">This is the template Meta approved. Its words are changed in Setup, WhatsApp, and at Meta.</p>}
         {whole && !dirty && (
           <div>
-            <p className="text-xs font-semibold text-muted-foreground">{canChange ? "As it will arrive" : "As it was sent"}</p>
+            <p className="text-xs font-semibold text-muted-foreground">{canStop ? "As it will arrive" : "As it was sent"}</p>
             <p className="px-tile mt-1 whitespace-pre-line px-4 py-3 [overflow-wrap:anywhere]">{whole}</p>
           </div>
         )}
@@ -170,7 +172,7 @@ function MailDialog({ r, onClose, onDone, onPerson }: { r: MailRow; onClose: () 
           {m.state === "WAITING" && <Btn tone="primary" busy={busy === "send"} onClick={() => act("send", async () => { await save(); await adminSalesApi.sendMail(m.id); onDone("It goes out at the next free moment."); })}>{dirty ? "Save and send" : "Send"}</Btn>}
           {canChange && dirty && <Btn busy={busy === "save"} onClick={() => act("save", async () => { await save(); onDone("Saved.", true); })}>Save</Btn>}
           <Btn onClick={() => copy(`${subject ? `${subject}\n\n` : ""}${dirty ? body : whole || body}`).then(() => onDone("Copied.", true))}><Copy className="h-3.5 w-3.5" aria-hidden /> Copy</Btn>
-          {canChange && <Btn tone="danger" busy={busy === "stop"} onClick={() => act("stop", async () => { await adminSalesApi.stopMail(m.id); onDone("Stopped."); })}>Don't send</Btn>}
+          {canStop && <Btn tone="danger" busy={busy === "stop"} onClick={() => act("stop", async () => { await adminSalesApi.stopMail(m.id); onDone("Stopped."); })}>Don't send</Btn>}
         </div>
         {canChange && (m.kind === "FIRST" || m.kind === "FOLLOW_UP" || m.kind === "CARE") && (
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); act("again", async () => { take(await adminSalesApi.rewriteMail(m.id, wish)); onDone("Written new.", true); }); }}>
